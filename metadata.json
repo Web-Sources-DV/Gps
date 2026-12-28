@@ -1,0 +1,6 @@
+{
+  "name": "EnvíosPTY",
+  "description": "Cotizador web gratuito de envíos de documentos en Ciudad de Panamá con mapa interactivo y envío directo de la carrera por WhatsApp.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
