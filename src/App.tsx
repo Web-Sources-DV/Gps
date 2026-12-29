@@ -85,10 +85,10 @@ export default function App(){
           {duplicate?'Elige puntos consecutivos distintos.':!route?'Calculando el recorrido…':<>
             <div className="flex items-center justify-between gap-2">
               <div><h2 className="font-semibold">Total aproximado</h2>
-              <p className="text-sm text-slate-600">{fare.distanceKm.toFixed(1)} km · {estimated?'Distancia estimada':'Sin peajes ni autopistas'}</p></div>
+              <p className="text-sm text-slate-600">{fare.distanceKm.toFixed(1)} km{estimated && ' · Distancia estimada'}</p></div>
               <strong className="text-3xl">{formatUsd(fare.totalUsd)}</strong>
             </div>
-            {estimated&&<p className="text-sm text-amber-900 mt-3">No pudimos verificar una ruta sin peajes ni autopistas. Confirma la distancia y el precio por WhatsApp.</p>}
+            {estimated&&<p className="text-sm text-amber-900 mt-3">No pudimos verificar la ruta. Confirma la distancia y el precio por WhatsApp.</p>}
           </>}
         </div>
         {route&&<><button onClick={()=>setOpen(true)} className="mt-5 w-full rounded-xl bg-emerald-800 text-white flex gap-2 items-center justify-center font-bold py-4"><MessageCircle size={20}/>Solicitar por WhatsApp</button>
