@@ -80,7 +80,7 @@ export default function App(){
         {back?<div className="flex gap-3 items-center text-sm font-bold"><span className="pin">3</span>Regreso · {places[0]?.name||'Punto de retiro'}</div>:field(2)}
       </div>
       {points.length>0&&<>
-        <DeliveryMap points={points} route={route} move={(i,p)=>choose(stop?i:i*2,{...p,name:'Punto ajustado en el mapa'})}/>
+        <DeliveryMap points={points} route={route} move={(i,p)=>choose(stop?i:i*2,{...p,name:points[i].name.replace(/ · Pin ajustado$/, '')+' · Pin ajustado'})}/>
         <p className="text-xs text-slate-600 mt-2">Arrastra los pines para ajustar cada ubicación.</p>
         <div role="status" className="mt-5">
           {duplicate?'Elige puntos consecutivos distintos.':!route?'Calculando el recorrido…':<>

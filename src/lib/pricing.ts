@@ -147,7 +147,7 @@ export async function searchPanamaAddress(
     }
   );
 
-  if (!response.ok) return [];
+  if (!response.ok) throw Error('Address lookup failed');
 
   const data = (await response.json()) as Array<{
     display_name: string;

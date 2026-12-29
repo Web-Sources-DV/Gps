@@ -16,21 +16,40 @@ export function AddressField({index,title,point,select,detail,update}:{
   const [status,setStatus]=useState('');
   const current=useRef(0);
   useEffect(()=>()=>{current.current++},[]);
-  const zones=PANAMA_ZONES.filter(z=>normalize(z.name).includes(normalize(query.trim())));
+  const delivery=title==="Entrega";
+  const zones=delivery ? [] : PANAMA_ZONES.filter(z=>normalize(z.name).includes(normalize(query.trim())));
   function choose(p:Point|null){
     current.current++;
     setQuery(''); setOpen(false); setStatus(''); setResults([]); select(p);
   }
   async function search(){
-    if(query.trim().length<3) return;
+    if(status==="Buscando…") return;
+    if(query.trim().length<3){
+      if(delivery)setStatus("Escribe la calle, el edificio o un lugar de referencia.");
+      return;
+    }
     const id=++current.current;
-    setStatus('Buscando…'); setOpen(true);
+    setResults([]); setStatus('Buscando…'); setOpen(true);
     try{
       const matches=await searchPanamaAddress(query,AbortSignal.timeout(6000));
       if(current.current!==id)return;
-      setResults(matches.map(m=>({...m,name:m.displayName.split(',').slice(0,3).join(', ')})));
-      setStatus(matches.length?'':'Sin resultados. Elige una zona cercana y ajusta el pin después.');
-    }catch{if(current.current===id)setStatus('Elige una zona cercana y luego ajusta el pin en el mapa.')}
+      const options=matches.map(m=>({
+        lat:m.lat, lng:m.lng,
+        name:delivery ? m.displayName : m.displayName.split(',').slice(0,3).join(', ')
+      }));
+      if(delivery && options.length===1){
+        choose(options[0]);
+        return;
+      }
+      setResults(options);
+      if(delivery){
+        setStatus(options.length ? '¿Cuál es la dirección de entrega?' : 'No encontramos esa dirección. Prueba con la calle, el edificio y la ciudad.');
+      }else{
+        setStatus(options.length?'':'Sin resultados. Elige una zona cercana y ajusta el pin después.');
+      }
+    }catch{
+      if(current.current===id)setStatus('No se pudo consultar el mapa. Inténtalo de nuevo.');
+    }
   }
   function gps(){
     const id=++current.current;
@@ -54,19 +73,26 @@ export function AddressField({index,title,point,select,detail,update}:{
           placeholder={title==='Parada'?'Ej. Firmar en notaría':'Detalle opcional (piso, apto.)'}/>
       </> : <div onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
         <div className="relative">
-          <input aria-label={title} value={query} placeholder="Dirección o zona"
+          <input aria-label={title} value={query} placeholder={delivery?'Dirección de entrega':'Dirección o zona'}
+            enterKeyHint="search"
+            onBlur={e=>{
+              if(delivery && !e.currentTarget.parentElement?.parentElement?.contains(e.relatedTarget)
+                && query.trim() && !status) void search();
+            }}
             onFocus={()=>setOpen(true)} onChange={e=>{current.current++;setResults([]);setStatus('');setQuery(e.target.value);setOpen(true)}}
             onKeyDown={e=>{if(e.key==='Enter')search();if(e.key==='Escape')setOpen(false)}} style={{paddingRight:42}}/>
-          <button className="absolute right-0 top-0 h-full px-3" aria-label={query?'Buscar dirección':'Usar mi ubicación'} onClick={query?search:gps}>
-            {query?<Search size={19}/>:<LocateFixed size={19}/>}
+          <button className="absolute right-0 top-0 h-full px-3" aria-label={delivery||query?'Buscar dirección':'Usar mi ubicación'} onClick={delivery||query?search:gps}>
+            {delivery||query?<Search size={19}/>:<LocateFixed size={19}/>}
           </button>
         </div>
-        {open && <div className="options">
-          {query.trim().length>=3 && <button onClick={search}>Buscar «{query}» en Panamá</button>}
+        {(delivery ? results.length>0 : open) && <div className="options">
+          {!delivery && query.trim().length>=3 && <button onClick={search}>Buscar «{query}» en Panamá</button>}
           {[...results,...zones].map((p,i)=><button key={i} onClick={()=>choose(p)}>{p.name}</button>)}
         </div>}
+        {delivery && !status && <p className="text-xs text-slate-600 mt-2">Escribe la calle o el edificio y pulsa la lupa.</p>}
         {status && <p role="status" className="text-xs mt-2">{status}</p>}
       </div>}
     </div>
   </section>
 }
+
