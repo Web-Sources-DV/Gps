@@ -3,7 +3,8 @@ import L from 'leaflet';
 import {CENTRAL_HUB} from '../data/panamaZones';
 import type {LatLng} from '../lib/pricing';
 
-export function LocationPicker({onConfirm,onCancel}:{
+export function LocationPicker({locationName,onConfirm,onCancel}:{
+  locationName:string;
   onConfirm:(point:LatLng)=>void;
   onCancel:()=>void;
 }){
@@ -29,11 +30,11 @@ export function LocationPicker({onConfirm,onCancel}:{
     return ()=>{map.remove()};
   },[]);
   return <div className="mt-2 space-y-2">
-    <p className="text-sm">Amplía el mapa y toca el lugar de entrega. Puedes mover el pin.</p>
-    <div ref={container} aria-label="Marcar entrega" className="h-80 rounded-xl"/>
+    <p className="text-sm">Amplía el mapa y toca el lugar de {locationName}. Puedes mover el pin.</p>
+    <div ref={container} aria-label={'Marcar '+locationName} className="h-80 rounded-xl"/>
     <div className="flex items-center gap-3 text-sm">
       <button className="bg-emerald-800 text-white rounded-xl p-3 disabled:opacity-50" disabled={!point}
-        onClick={()=>point&&onConfirm(point)}>Confirmar entrega</button>
+        onClick={()=>point&&onConfirm(point)}>Confirmar {locationName}</button>
       <button onClick={onCancel}>Cancelar</button>
     </div>
   </div>

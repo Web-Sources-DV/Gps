@@ -66,7 +66,6 @@ export default function App(){
     </header>
     <article className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 shadow-sm">
       <h1 className="text-3xl font-bold tracking-tight">Cotiza tu envío</h1>
-      <p className="mt-2 text-sm text-slate-600">Documentos en Panamá · $3 hasta 5 km y $0.50 por km adicional.</p>
       <div className="my-7 space-y-5">
         {field(0)}
         <button className="flex items-center gap-2 text-sm text-cyan-900 font-bold py-1" onClick={()=>{

@@ -18,8 +18,10 @@ export function AddressField({index,title,point,select,detail,update}:{
   const [status,setStatus]=useState('');
   const current=useRef(0);
   useEffect(()=>()=>{current.current++},[]);
-  const delivery=title==="Entrega";
-  const zones=delivery ? [] : PANAMA_ZONES.filter(z=>normalize(z.name).includes(normalize(query.trim())));
+  const addressOnly=title!=="Parada";
+  const locationName=title.toLowerCase();
+  const showGps=title!=="Entrega" && !query.trim();
+  const zones=addressOnly ? [] : PANAMA_ZONES.filter(z=>normalize(z.name).includes(normalize(query.trim())));
   function choose(p:Point|null){
     current.current++;
     setPicking(false); setQuery(''); setOpen(false); setStatus(''); setResults([]); select(p);
@@ -27,7 +29,7 @@ export function AddressField({index,title,point,select,detail,update}:{
   async function search(){
     if(status==="Buscando…") return;
     if(query.trim().length<3){
-      if(delivery)setStatus("Escribe la calle, el edificio o un lugar de referencia.");
+      if(addressOnly)setStatus("Escribe la calle, el edificio o un lugar de referencia.");
       return;
     }
     const id=++current.current;
@@ -37,15 +39,15 @@ export function AddressField({index,title,point,select,detail,update}:{
       if(current.current!==id)return;
       const options=matches.map(m=>({
         lat:m.lat, lng:m.lng,
-        name:delivery ? m.displayName : m.displayName.split(',').slice(0,3).join(', ')
+        name:addressOnly ? m.displayName : m.displayName.split(',').slice(0,3).join(', ')
       }));
-      if(delivery && options.length===1){
+      if(addressOnly && options.length===1){
         choose(options[0]);
         return;
       }
       setResults(options);
-      if(delivery){
-        setStatus(options.length ? '¿Cuál es la dirección de entrega?' : 'No encontramos esa dirección. Prueba con la calle, el edificio y la ciudad.');
+      if(addressOnly){
+        setStatus(options.length ? '¿Cuál es la dirección de '+locationName+'?' : 'No encontramos esa dirección. Prueba con la calle, el edificio y la ciudad.');
       }else{
         setStatus(options.length?'':'Sin resultados. Elige una zona cercana y ajusta el pin después.');
       }
@@ -55,7 +57,7 @@ export function AddressField({index,title,point,select,detail,update}:{
   }
   function gps(){
     const id=++current.current;
-    const fail=()=>{if(current.current===id)setStatus('GPS no disponible. Busca tu zona.')};
+    const fail=()=>{if(current.current===id)setStatus('GPS no disponible. Escribe la dirección.')};
     if(!navigator.geolocation)return fail();
     setStatus('Localizando…');
     navigator.geolocation.getCurrentPosition(({coords})=>{
@@ -73,34 +75,34 @@ export function AddressField({index,title,point,select,detail,update}:{
         </div>
         <input aria-label={'Detalles de '+title} value={detail} onChange={e=>update(e.target.value)}
           placeholder={title==='Parada'?'Ej. Firmar en notaría':'Detalle opcional (piso, apto.)'}/>
-      </> : picking ? <LocationPicker
+      </> : picking ? <LocationPicker locationName={locationName}
         onCancel={()=>setPicking(false)}
-        onConfirm={p=>choose({...p,name:query.trim() || 'Entrega marcada en el mapa'})}
+        onConfirm={p=>choose({...p,name:query.trim() || title+' en el mapa'})}
       /> : <div onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
         <div className="relative">
-          <input aria-label={title} value={query} placeholder={delivery?'Dirección de entrega':'Dirección o zona'}
+          <input aria-label={title} value={query} placeholder={addressOnly?'Dirección de '+locationName:'Dirección o zona'}
             enterKeyHint="search"
             onBlur={e=>{
-              if(delivery && !e.currentTarget.parentElement?.parentElement?.contains(e.relatedTarget)
+              if(addressOnly && !e.currentTarget.parentElement?.parentElement?.contains(e.relatedTarget)
                 && query.trim() && !status) void search();
             }}
             onFocus={()=>setOpen(true)} onChange={e=>{current.current++;setResults([]);setStatus('');setQuery(e.target.value);setOpen(true)}}
             onKeyDown={e=>{if(e.key==='Enter')search();if(e.key==='Escape')setOpen(false)}} style={{paddingRight:42}}/>
-          <button className="absolute right-0 top-0 h-full px-3" aria-label={delivery||query?'Buscar dirección':'Usar mi ubicación'} onClick={delivery||query?search:gps}>
-            {delivery||query?<Search size={19}/>:<LocateFixed size={19}/>}
+          <button className="absolute right-0 top-0 h-full px-3" aria-label={showGps?'Usar mi ubicación':'Buscar dirección'} onClick={showGps?gps:search}>
+            {showGps?<LocateFixed size={19}/>:<Search size={19}/>}
           </button>
         </div>
-        {(delivery ? results.length>0 : open) && <div className="options">
-          {!delivery && query.trim().length>=3 && <button onClick={search}>Buscar «{query}» en Panamá</button>}
+        {(addressOnly ? results.length>0 : open) && <div className="options">
+          {!addressOnly && query.trim().length>=3 && <button onClick={search}>Buscar «{query}» en Panamá</button>}
           {[...results,...zones].map((p,i)=><button key={i} onClick={()=>choose(p)}>{p.name}</button>)}
         </div>}
-        {delivery && !status && <p className="text-xs text-slate-600 mt-2">Escribe la calle o el edificio y pulsa la lupa.</p>}
+        {addressOnly && !status && <p className="text-xs text-slate-600 mt-2">Escribe la calle o el edificio y pulsa la lupa.</p>}
         {status && <p role="status" className="text-xs mt-2">{status}</p>}
-        {delivery && <button className="flex items-center gap-2 text-sm font-semibold text-cyan-900 py-3"
+        {addressOnly && <button className="flex items-center gap-2 text-sm font-semibold text-cyan-900 py-3"
           onClick={()=>{
             current.current++;
             setResults([]); setStatus(''); setPicking(true);
-          }}><MapPin size={18}/>Marcar entrega en el mapa</button>}
+          }}><MapPin size={18}/>Marcar {locationName} en el mapa</button>}
       </div>}
     </div>
   </section>
