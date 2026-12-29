@@ -1,0 +1,39 @@
+.client .frame {max-width:600px}
+.client .teamHead .frame {padding:28px 0 95px}
+.client .cityLines {width:71%;right:-9%;top:12%;height:84%;pointer-events:none}
+.client .routeLight {filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 12px white)}
+.client h1 {font-size:clamp(26px,5vw,36px);margin-top:36px;text-shadow:0 2px 8px #101010}
+.client .content {margin-top:-50px}
+.client .quote {background:white;border:1px solid #c5c9ce;border-radius:26px;box-shadow:0 9px 28px #1b233126;padding:clamp(18px,4vw,32px);animation:svsRise .4s both}
+.client .locations {display:grid;gap:19px}
+.client .locations h2 {font-size:20px;line-height:28px;margin-bottom:12px}
+.client .locations section {min-width:0}
+.client .locations input,.client .request input {border-color:#b9bdc2}
+.client .pin {background:var(--ink);width:28px;height:28px}
+.client .locations .chooseMap,.client .addStop {display:flex;align-items:center;gap:10px;min-height:44px;color:#17181a;font-size:15px}
+.client .chooseMap {text-decoration:underline;text-underline-offset:3px;margin-top:5px;text-align:left}
+.client .addStop {border-block:1px solid #d7dadd;padding:17px 3px;font-weight:700;font-size:17px;gap:15px}
+.client .leaflet-container {margin-top:15px;animation:svsRise .4s both}
+.client .quote [role=status] {margin-top:9px;padding:6px 0}
+.client .quote [role=status] h2 {font-size:16px;letter-spacing:0;font-weight:500}
+.client .quote [role=status] h2+p {font-weight:750;font-size:20px;color:#151618}
+.client .amount {white-space:nowrap;flex-shrink:0;font-size:clamp(28px,6vw,38px);letter-spacing:-.045em;padding-left:6%;border-left:1px solid #cbd0d6;animation:svsRise .35s both}
+.client .request form {border-top:1px solid #ddd;padding-top:16px}
+.client .request label {display:flex;align-items:center;gap:15px}
+.client .request select {flex:1}
+.client .request .solid {font-size:18px;padding:15px}
+.client .request p[role=status] {font-weight:600;padding:16px;background:#e7f3ec}
+.client footer {color:#4a5058}
+@media(max-width:480px){
+ .client .teamHead .frame {padding:22px 0 77px}
+ .client .cityLines {top:27%;right:-12%;height:66%;width:68%}
+ .client .content {margin-top:-37px}
+ .client .quote {border-radius:21px}
+ .client .locations {gap:13px}
+ .client .locations h2 {font-size:19px}
+ .client .locations .chooseMap {font-size:14px}
+ .client .locations input[aria-label^="Detalles"],.client .locations div.relative:has(>input) {margin-left:-39px;width:calc(100% + 39px)}
+ .client .locations .options {margin-left:-39px}
+ .client .chooseMap {margin-left:-39px}
+}
+@media(prefers-reduced-motion:reduce){.client .routeLight{display:none}}

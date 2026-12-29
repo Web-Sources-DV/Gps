@@ -1,6 +1,6 @@
 # SVS · Piloto de despacho
 
-La web de GitHub Pages sigue sirviendo docs/. El piloto se compila desde src/. Sin configuración de Firebase se conserva la cotización y WhatsApp.
+GitHub Pages redirige a Firebase Hosting. El piloto se compila desde src/. Sin configurar Firebase solo funciona la cotización.
 
 ## Sitios publicados
 
@@ -26,7 +26,7 @@ En otra terminal PowerShell ejecuta las pruebas y el servidor.
     $env:VITE_EMULATORS="true"
     npm run dev -- --host 127.0.0.1
 
-Usa la dirección local de Vite para el cliente y añade ?equipo para administración. Prueba cada perfil en una sesión distinta. Las cuentas de emulación son temporales. Nunca uses datos reales en emuladores. Los enlaces a mapas, WhatsApp y los servicios externos de rutas y geocodificación siguen siendo reales.
+Usa la dirección local de Vite para el cliente y añade ?equipo para administración. Prueba cada perfil en una sesión distinta. Las cuentas de emulación son temporales. Nunca uses datos reales en emuladores. Los enlaces a mapas y los servicios externos de rutas y geocodificación siguen siendo reales.
 
 ## Preparación de un piloto en Firebase
 
@@ -39,6 +39,14 @@ Usa la dirección local de Vite para el cliente y añade ?equipo para administra
 
 ## Funcionamiento y límites
 
-Cada solicitud crea jobs/{id} y details/{id} en una escritura atómica. Las direcciones y contactos quedan en details. El equipo autorizado ve distancia, cantidad de puntos y valor estimado en la lista de pendientes. Solo un motorizado puede aceptar cada carrera. El administrador también puede asignar y liberar antes de la salida. Se muestran las últimas 100 solicitudes al administrador. El cliente conserva el historial en su navegador mediante autenticación anónima. Al borrar el almacenamiento del navegador pierde el acceso.
+Cada solicitud crea jobs/{id} y details/{id} en una escritura atómica. Las direcciones y contactos quedan en details. El equipo autorizado ve distancia, cantidad de puntos y valor estimado en la lista de pendientes. Solo un motorizado puede aceptar cada carrera. El administrador puede reasignar antes de la salida. Se muestran las últimas 100 solicitudes al administrador. El cliente conserva el historial en su navegador mediante autenticación anónima. Al borrar el almacenamiento del navegador pierde el acceso.
 
-La distancia se calcula en el navegador. Los importes son orientativos y deben confirmarse antes de cobrar. Los cambios se reciben mientras la aplicación está abierta. WhatsApp es una vía independiente y no sincroniza conversaciones. Esta versión no incluye notificaciones con la aplicación cerrada, seguimiento GPS continuo ni cobros electrónicos.
+La distancia se calcula en el navegador. Los importes son orientativos y deben confirmarse antes de cobrar. Los cambios se reciben mientras la aplicación está abierta. Esta versión no incluye notificaciones con la aplicación cerrada, seguimiento GPS continuo ni cobros electrónicos.
+
+## Turnos
+
+El documento dispatch/rotation guarda order (identificadores activos por registro), pos (siguiente índice) y last (último pedido). La transacción del cliente registra jobs y details y avanza el turno. Las reglas comprueban que sea el siguiente motorizado y que el pedido exista en la misma operación. El documento de turnos no contiene teléfonos, correos ni direcciones. Las sesiones anónimas pueden leer los identificadores para participar en la transacción.
+
+El estado offered reserva el pedido para un solo motorizado. La aceptación cambia a assigned. La rotación no se reinicia a medianoche. Cancelar o reasignar no vuelve a mover la lista. Si no hay motorizados habilitados, no se guarda el pedido. La rotación incluye a los habilitados aunque estén ocupados o desconectados. Para retirarlos temporalmente de la lista se usa Desactivar en Administración. Reasignar las carreras abiertas antes de desactivar. Gestionar siempre las altas y bajas en la aplicación para mantener sincronizados roles y turnos.
+
+Para un proyecto nuevo, inicializar una sola vez dispatch/rotation con order igual a una lista vacía, pos igual a cero y last como cadena vacía antes de habilitar al primer motorizado. No sobrescribir la rotación existente. Ejecutar node tests/firestore.cjs solo con un emulador aislado.

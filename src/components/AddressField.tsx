@@ -1,6 +1,6 @@
 import {LocationPicker} from './LocationPicker';
 import {useEffect, useRef, useState} from 'react';
-import {LocateFixed, MapPin, Search, X} from 'lucide-react';
+import {LocateFixed, MapPin, Search, Pencil} from 'lucide-react';
 import {PANAMA_ZONES} from '../data/panamaZones';
 import {searchPanamaAddress, type LatLng} from '../lib/pricing';
 
@@ -71,7 +71,7 @@ export function AddressField({index,title,point,select,detail,update}:{
       {point ? <>
         <div className="flex justify-between gap-2 items-center mb-2">
           <strong className="text-lg leading-tight break-words min-w-0">{point.name}</strong>
-          <button aria-label={'Cambiar '+title} onClick={()=>choose(null)} className="p-2 rounded-full bg-slate-100"><X size={16}/></button>
+          <button aria-label={'Cambiar '+title} onClick={()=>choose(null)} className="p-2 rounded-full bg-slate-100"><Pencil size={16}/></button>
         </div>
         <input aria-label={'Detalles de '+title} value={detail} onChange={e=>update(e.target.value)}
           placeholder={title==='Parada'?'Ej. Firmar en notaría':'Detalle opcional (piso, apto.)'}/>
@@ -96,9 +96,9 @@ export function AddressField({index,title,point,select,detail,update}:{
           {!addressOnly && query.trim().length>=3 && <button onClick={search}>Buscar «{query}» en Panamá</button>}
           {[...results,...zones].map((p,i)=><button key={i} onClick={()=>choose(p)}>{p.name}</button>)}
         </div>}
-        {addressOnly && !status && <p className="text-xs text-slate-600 mt-2">Escribe la calle o el edificio y pulsa la lupa.</p>}
+
         {status && <p role="status" className="text-xs mt-2">{status}</p>}
-        {addressOnly && <button className="flex items-center gap-2 text-sm font-semibold text-cyan-900 py-3"
+        {addressOnly && <button className="chooseMap"
           onClick={()=>{
             current.current++;
             setResults([]); setStatus(''); setPicking(true);

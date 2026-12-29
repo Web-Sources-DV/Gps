@@ -12,16 +12,45 @@ service cloud.firestore {
     function active(id) {
       return id is string && get(/databases/$(db)/documents/staff/$(id)).data.role == 'rider';
     }
+    function customer() {
+      return signed() && request.auth.token.firebase.sign_in_provider=='anonymous';
+    }
+    function rotation() {
+      return get(/databases/$(db)/documents/dispatch/rotation).data;
+    }
+    function nextRotation() {
+      return getAfter(/databases/$(db)/documents/dispatch/rotation).data;
+    }
+    function offered(d,id) {
+      let q=rotation();
+      let after=nextRotation();
+      return q.order.size()>0 && d.driver==q.order[q.pos] && d.state=='offered'
+        && active(d.driver) && after.last==id && q.last!=id;
+    }
+    match /dispatch/rotation {
+      allow get: if customer() || admin();
+      function advance(a,b) {
+        let id=b.last;
+        return b.diff(a).affectedKeys().hasOnly(['pos','last'])
+          && a.order.size()>0 && b.pos==(a.pos+1)%a.order.size()
+          && id is string && id.matches('[a-zA-Z0-9]{20}') && id!=a.last
+          && !exists(/databases/$(db)/documents/jobs/$(id))
+          && getAfter(/databases/$(db)/documents/jobs/$(id)).data.owner==uid();
+      }
+      allow update: if (customer() && advance(resource.data,request.resource.data)) || admin();
+    }
+
     match /staff/{id} {
       allow get: if signed() && (uid()==id || admin());
       allow list: if admin();
       allow create: if signed() && uid()==id && request.auth.token.firebase.sign_in_provider=='password'
-        && request.resource.data.keys().hasOnly(['email','role'])
+        && request.resource.data.keys().hasOnly(['email','role','joinedAt']) && request.resource.data.joinedAt==request.time
         && request.resource.data.email==request.auth.token.email
         && request.resource.data.role=='pending';
       allow update: if admin() && uid()!=id && resource.data.role!='admin'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
-        && request.resource.data.role in ['rider','disabled'];
+        && request.resource.data.role in ['rider','disabled']
+        && ((id in nextRotation().order)==(request.resource.data.role=='rider'));
     }
     function assigned(d) { return rider() && d.driver==uid(); }
     function visible(d) { return signed() && (d.owner==uid() || admin() || assigned(d)); }
@@ -47,15 +76,15 @@ service cloud.firestore {
         && getAfter(/databases/$(db)/documents/jobs/$(id)).data.owner==uid();
     }
     match /jobs/{id} {
-      allow read: if visible(resource.data) || (rider() && resource.data.state=='pending');
+      allow read: if visible(resource.data);
       function valid(d) {
         return d.keys().hasOnly(['owner','driver','state','created','updated','tenths','stops','estimate'])
-          && d.owner==uid() && d.driver=='' && d.state=='pending'
+          && d.owner==uid() && offered(d,id)
           && d.created==request.time && d.updated==request.time
           && d.tenths is int && d.tenths>=0 && d.tenths<=20000 && d.estimate is bool
           && d.stops==getAfter(/databases/$(db)/documents/details/$(id)).data.points.size();
       }
-      allow create: if signed() && request.auth.token.firebase.sign_in_provider=='anonymous' && valid(request.resource.data);
+      allow create: if customer() && valid(request.resource.data);
       function transition(a,b) {
         return (a=='assigned' && b=='driving') || (a=='driving' && b=='picked')
           || (a=='picked' && b in ['processing','delivering'])
@@ -63,11 +92,11 @@ service cloud.firestore {
       }
       function change(a,b) {
         return b.diff(a).affectedKeys().hasOnly(['driver','state','updated']) && b.updated==request.time
-          && ((a.state=='pending' && b.state=='assigned' && ((rider() && b.driver==uid()) || (admin() && active(b.driver))))
+          && ((a.state in ['pending','offered','assigned'] && b.state=='offered' && admin() && active(b.driver) && a.driver!=b.driver)
+            || (a.state=='offered' && b.state=='assigned' && assigned(a) && b.driver==a.driver)
             || (b.driver==a.driver && (admin() || assigned(a)) && transition(a.state,b.state))
-            || (admin() && a.state=='assigned' && b.state=='pending' && b.driver=='')
             || (b.driver==a.driver && b.state=='cancelled' && !(a.state in ['done','cancelled'])
-              && (admin() || (a.owner==uid() && a.state=='pending'))));
+              && (admin() || (a.owner==uid() && a.state in ['pending','offered']))));
       }
       allow update: if signed() && change(resource.data,request.resource.data);
     }

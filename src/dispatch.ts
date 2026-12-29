@@ -1,6 +1,7 @@
+import {placeOrder} from './rotation';
 import {initializeApp} from 'firebase/app';
 import {getAuth,connectAuthEmulator} from 'firebase/auth';
-import {getFirestore,connectFirestoreEmulator,serverTimestamp,collection,doc,writeBatch,runTransaction} from 'firebase/firestore';
+import {getFirestore,connectFirestoreEmulator,serverTimestamp,doc,runTransaction} from 'firebase/firestore';
 
 export const demo=import.meta.env.VITE_EMULATORS==='true' && ['localhost','127.0.0.1'].includes(location.hostname);
 export const enabled=demo || Boolean(import.meta.env.VITE_FIREBASE_CONFIG);
@@ -19,18 +20,40 @@ export const staffPage=new URLSearchParams(location.search).has('equipo') || loc
 export const connection=enabled?connect(staffPage):null;
 export type Stop={lat:number;lng:number;name:string;detail:string};
 export type Details={points:Stop[];name:string;phone:string;recipient:string;payment:string};
-export const labels={pending:'Pendiente',assigned:'Aceptada',driving:'En camino',picked:'Recogido',processing:'En trámite',delivering:'En entrega',done:'Entregado',cancelled:'Cancelado'};
+export const labels={offered:'Por aceptar',pending:'Pendiente',assigned:'Aceptada',driving:'En camino',picked:'Recogido',processing:'En trámite',delivering:'En entrega',done:'Entregado',cancelled:'Cancelado'};
 export type State=keyof typeof labels;
 export type Job={id:string;owner:string;driver:string;state:State;tenths:number;estimate:boolean;stops:number;created:{seconds:number}|null};
 export const code=(id:string)=>'SVS-'+id.slice(0,8).toUpperCase();
+export type Rotation={order:string[]; pos:number; last:string};
+export function rotationRef(){return doc(connection!.db,'dispatch','rotation')}
+export async function setRider(id:string,enable:boolean){
+  const {db}=connection!;
+  const ref=doc(db,'staff',id);
+  await runTransaction(db,async tx=>{
+    const q=(await tx.get(rotationRef())).data() as Rotation;
+    const current=(await tx.get(ref)).data();
+    if(!current||!['rider','pending','disabled'].includes(current.role))throw Error('Invalid staff');
+    if((current.role==='rider')===enable)return;
+    const remaining=q.order.filter(x=>x!==id);
+    const order=[...remaining];
+    if(enable){
+      // Older accounts are ranked by their original registration, not approval time.
+      const others=await Promise.all(remaining.map(x=>tx.get(doc(db,'staff',x))));
+      const index=others.findIndex(s=>s.data()?.joinedAt?.toMillis()>current.joinedAt?.toMillis());
+      order.splice(index<0?order.length:index,0,id);
+    }
+    const next=[...q.order.slice(q.pos),...q.order.slice(0,q.pos)].find(x=>x!==id);
+    const previous=q.order[(q.pos+q.order.length-1)%q.order.length];
+    const pos=!q.last || !next ? 0 : enable
+      ? (order.indexOf(previous)+1)%order.length
+      : order.indexOf(next);
+    tx.update(ref,{role:enable?'rider':'disabled'});
+    tx.update(rotationRef(),{order,pos});
+  });
+}
 export async function book(details:Details,km:number,estimate:boolean){
   const {db,auth}=connection!;
-  const job=doc(collection(db,'jobs'));
-  const batch=writeBatch(db);
-  batch.set(job,{owner:auth.currentUser!.uid,driver:'',state:'pending',tenths:Math.round(km*10),estimate,
-    stops:details.points.length,created:serverTimestamp(),updated:serverTimestamp()});
-  batch.set(doc(db,'details',job.id),details);
-  await batch.commit();
+  return code(await placeOrder(db,auth.currentUser!.uid,details,km,estimate));
 }
 export async function change(job:Job,state:State,driver=job.driver){
   const ref=doc(connection!.db,'jobs',job.id);

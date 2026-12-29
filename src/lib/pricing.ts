@@ -180,7 +180,3 @@ export async function searchPanamaAddress(
     };
   });
 }
-
-export function buildWhatsAppUrl(message: string): string {
-  return `https://wa.me/50763164022?text=${encodeURIComponent(message)}`;
-}

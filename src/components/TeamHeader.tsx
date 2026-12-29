@@ -18,11 +18,14 @@ function CityLines(){
         <path d="M36 151Q198 186 310 47L457 0M381 171L367 205L387 210L406 177M330 196L347 215L360 206L342 182M518 0L469 35L498 110L620 69"/>
       </g>
     </g>
-    <path className="trace" d="M119 136L168 109Q175 105 183 109L212 123Q221 128 230 116L249 88Q256 80 265 83L323 98Q338 102 347 94L390 53Q396 48 408 52L461 72" fill="none" stroke="#f5f6f8" strokeWidth="3" strokeLinecap="round" pathLength="1"/>
+    <path id="cityRoute" className="trace" d="M119 136L168 109Q175 105 183 109L212 123Q221 128 230 116L249 88Q256 80 265 83L323 98Q338 102 347 94L390 53Q396 48 408 52L461 72" fill="none" stroke="#f5f6f8" strokeWidth="3" strokeLinecap="round" pathLength="1"/>
     {[ [119,136],[461,72] ].map(([cx,cy])=><circle key={cx} cx={cx} cy={cy} r="6" fill="#121317" stroke="white" strokeWidth="3"/>)}
+    <circle className="routeLight" r="6" fill="white">
+      <animateMotion dur="2.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0 0 .58 1" keyPoints="0;1"><mpath href="#cityRoute"/></animateMotion>
+    </circle>
   </svg>
 }
-export function TeamHeader({title,email,exit}:{title:string;email?:string|null;exit:()=>void}){
+export function TeamHeader({title,email,exit,client}:{title:string;email?:string|null;exit?:()=>void;client?:boolean}){
   return <header className="teamHead">
     <div className="frame">
       <CityLines/>
@@ -30,7 +33,7 @@ export function TeamHeader({title,email,exit}:{title:string;email?:string|null;e
         <a href="./" aria-label="SVS · Volver al cotizador">
           <BrandLogo className="shield"/><span>SVS</span><small>Custodia legal<br/>y logística</small>
         </a>
-        {email?<button aria-label="Cerrar sesión" onClick={exit}><LogOut size={19}/><span>Cerrar sesión</span></button>:
+        {client?null:email?<button aria-label="Cerrar sesión" onClick={exit}><LogOut size={19}/><span>Cerrar sesión</span></button>:
           <a className="back" href="./"><ArrowLeft size={18}/> Cotizador</a>}
       </div>
       <h1>{title}</h1>

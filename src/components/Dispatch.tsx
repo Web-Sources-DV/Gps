@@ -3,8 +3,8 @@ import {TeamHeader} from './TeamHeader';
 import './team.css';
 import {useEffect,useState} from 'react';
 import {sendPasswordResetEmail,onAuthStateChanged,signInAnonymously,signInWithEmailAndPassword,signOut} from 'firebase/auth';
-import {collection,doc,limit,onSnapshot,orderBy,query,updateDoc,where,type QueryConstraint} from 'firebase/firestore';
-import {connection,labels,code,book,change,type Job,type Details,type Stop,type State} from '../dispatch';
+import {collection,doc,limit,onSnapshot,orderBy,query,where,type QueryConstraint} from 'firebase/firestore';
+import {connection,labels,code,book,change,setRider,rotationRef,type Rotation,type Job,type Details,type Stop,type State} from '../dispatch';
 import {calculateFare,formatUsd} from '../lib/pricing';
 
 const primary='rounded-xl bg-cyan-950 text-white px-4 py-3 font-semibold disabled:opacity-50';
@@ -30,8 +30,8 @@ export function Order({points,km,estimate}:{points:Stop[];km:number;estimate:boo
   const [notice,say]=useState('');
   const [sent,mark]=useState(false);
   useEffect(()=>{mark(false);say('')},[JSON.stringify(points),km]);
-  return <details className="my-4 border-t pt-4" open={sent||undefined}>
-    <summary className="cursor-pointer font-bold text-cyan-950">Solicitar en la aplicación</summary>
+  return <div className="request">
+
     {!sent&&<form className="space-y-3 mt-4" onSubmit={async e=>{
       e.preventDefault();
       if(busy)return;
@@ -42,9 +42,9 @@ export function Order({points,km,estimate}:{points:Stop[];km:number;estimate:boo
         const {auth}=connection!;
         await auth.authStateReady();
         if(!auth.currentUser)await signInAnonymously(auth);
-        await book({points,name:field('name'),phone:field('phone'),recipient:field('recipient'),payment:field('payment')},km,estimate);
-        mark(true);say('Solicitud registrada. Consulta su estado en Mis carreras. No hace falta reenviarla por WhatsApp.');
-      }catch{say(failure)}finally{set(false)}
+        const number=await book({points,name:field('name'),phone:field('phone'),recipient:field('recipient'),payment:field('payment')},km,estimate);
+        mark(true);say(number+' · Carrera enviada al motorizado. Sigue el estado en Mis carreras.');
+      }catch(error){say(error instanceof Error && error.message==='NO_RIDERS'?'No hay motorizados habilitados. Inténtalo más tarde.':failure)}finally{set(false)}
     }}>
       <section className="space-y-2">
         <input required name="name" aria-label="Nombre" placeholder="Nombre" maxLength={100}/>
@@ -53,10 +53,10 @@ export function Order({points,km,estimate}:{points:Stop[];km:number;estimate:boo
       </section>
       <label>Pago <select className="p-2" name="payment"><option>Yappy</option><option>Efectivo</option><option>Transferencia</option></select></label>
       <p className="text-sm">Tu contacto y direcciones se compartirán con SVS y el motorizado asignado. Precio por confirmar.</p>
-      <button className={primary} disabled={busy}>{busy?'Registrando…':'Confirmar solicitud'}</button>
+      <button className="solid w-full" disabled={busy}>{busy?'Registrando…':'Pedir carrera'}<ArrowRight size={18}/></button>
     </form>}
-    <p role="status">{notice}</p>
-  </details>
+    {notice&&<p role="status">{notice}</p>}
+  </div>
 }
 function Info({id,staff=false}:{id:string;staff?:boolean}){
   const [data,set]=useState<Details>();
@@ -94,20 +94,20 @@ function Ticket({job,mode,team=[],after}:{after?:(s:State)=>void;job:Job;mode:st
     </div>
     <div className="journey"><Route size={17}/>{job.tenths/10} km <MapPin size={16}/>{job.stops} puntos</div>
     {job.estimate&&<small>Ruta por verificar</small>}
-    {s!=='pending'&&s!=='cancelled'&&<div className="steps" aria-label={labels[s]}>{steps.map((key,i)=><i key={key} className={i<=steps.indexOf(s)?'filled':''}/>)}</div>}
+    {!['pending','offered','cancelled'].includes(s)&&<div className="steps" aria-label={labels[s]}>{steps.map((key,i)=><i key={key} className={i<=steps.indexOf(s)?'filled':''}/>)}</div>}
     {admin&&job.driver&&<small>{team.find(t=>t.id===job.driver)?.email}</small>}
     {(admin||s!=='pending')&&<button className="toggle" aria-expanded={expand} onClick={()=>toggle(!expand)}>{expand?'Ocultar detalles':'Ver detalles'}<ChevronDown size={16}/></button>}
     {expand&&<div className="info"><Info id={job.id} staff/></div>}
     <div className="actions">
-      {admin&&s==='pending'&&<>
+      {admin&&['pending','offered','assigned'].includes(s)&&<>
         <select value={driver} aria-label="Elegir motorizado" onChange={e=>pick(e.target.value)}>
           <option value="">Elegir motorizado</option>
-          {team.filter(t=>t.role==='rider').map(t=><option key={t.id} value={t.id}>{t.email}</option>)}
+          {team.filter(t=>t.role==='rider'&&t.id!==job.driver).map(t=><option key={t.id} value={t.id}>{t.email}</option>)}
         </select>
-        {driver&&team.some(t=>t.id===driver&&t.role==='rider')?action('assigned','Asignar',driver):<button disabled className='solid'>Asignar</button>}
+        {driver&&driver!==job.driver&&team.some(t=>t.id===driver&&t.role==='rider')?action('offered',job.driver?'Reasignar':'Asignar',driver):<button disabled className='solid'>Asignar</button>}
       </>}
       {next[s]&&action(next[s]!,nextAction[next[s]!]!)}
-      {admin&&s==='assigned'&&action('pending','Liberar','')}
+
       {admin&&!closed&&action('cancelled','Cancelar')}
     </div>
     {error&&<p role="alert">{error}</p>}
@@ -118,7 +118,7 @@ function Ticket({job,mode,team=[],after}:{after?:(s:State)=>void;job:Job;mode:st
     <p>{job.stops} puntos · {job.tenths/10} km · {formatUsd(calculateFare(job.tenths/10).totalUsd)} aprox.{job.estimate?' · Ruta por verificar':''}</p>
     <button className="underline" onClick={()=>toggle(!expand)}>{expand?'Ocultar detalles':'Ver detalles'}</button>
     {expand&&<Info id={job.id}/>}
-    {s==='pending'&&<div className="flex flex-wrap gap-2 text-sm">{action('cancelled','Cancelar')}</div>}
+    {['pending','offered'].includes(s)&&<div className="flex flex-wrap gap-2 text-sm">{action('cancelled','Cancelar')}</div>}
     {error&&<p>{error}</p>}
   </article>
 }
@@ -137,21 +137,26 @@ function Board(){
   const [team,set]=useState<Staff[]>([]);
   const [error,fail]=useState(false);
   const jobs=useJobs('','latest');
+  const [queue,setQueue]=useState<string[]>([]);
+  useEffect(()=>onSnapshot(rotationRef(),snapshot=>{
+    const q=snapshot.data() as Rotation|undefined;
+    if(q)setQueue([...q.order.slice(q.pos),...q.order.slice(0,q.pos)]);
+  },()=>fail(true)),[]);
   useEffect(()=>{
     return onSnapshot(collection(connection!.db,'staff'),s=>set(s.docs.map(d=>({...d.data(),id:d.id} as Staff))),()=>fail(true));
   },[]);
-  const drivers=team.filter(t=>['pending','rider','disabled'].includes(t.role))
-    .sort((a,b)=>Number(b.role==='pending')-Number(a.role==='pending'));
+  const drivers=team.filter(t=>['pending','rider','disabled'].includes(t.role) && (t.role!=='rider'||queue.includes(t.id)))
+    .sort((a,b)=>(a.role==='rider'?queue.indexOf(a.id):Infinity)-(b.role==='rider'?queue.indexOf(b.id):Infinity));
   const pending=drivers.filter(t=>t.role==='pending').length;
   const [view,show]=useState<'pending'|'active'|'closed'|null>(null);
   const [search,find]=useState('');
   const [staffFilter,filter]=useState('');
   const all=jobs.rows;
-  const available=jobs.rows.filter(j=>j.state==='pending');
-  const active=all.filter(j=>!['pending','done','cancelled'].includes(j.state));
+  const available=jobs.rows.filter(j=>['pending','offered'].includes(j.state));
+  const active=all.filter(j=>!['pending','offered','done','cancelled'].includes(j.state));
   const closed=all.filter(j=>['done','cancelled'].includes(j.state));
   const tabs=[
-    {key:'pending',name:'Por asignar',icon:Truck,list:available},
+    {key:'pending',name:'Pendientes',icon:Truck,list:available},
     {key:'active',name:'En curso',icon:Route,list:active},
     {key:'closed',name:'Historial',icon:Layers,list:closed}
   ] as const;
@@ -172,8 +177,8 @@ function Board(){
         <label><Search size={16}/><input aria-label="Buscar por código" type="search" placeholder="Código" value={search} onChange={e=>find(e.target.value)}/></label></div>
         <p className="caption">Últimas 100 solicitudes · Hora de Panamá</p>
         <div key={tab.key} className="rides">
-          {visible.map(j=><Ticket key={j.id} job={j} mode="admin" team={team}
-            after={state=>{show(state==='done'||state==='cancelled'?'closed':state==='pending'?'pending':'active');find('')}}/>)}
+          {visible.map(j=><Ticket key={j.id} job={j} mode="admin" team={team.filter(t=>t.role!=='rider'||queue.includes(t.id))}
+            after={state=>{show(state==='done'||state==='cancelled'?'closed':['pending','offered'].includes(state)?'pending':'active');find('')}}/>)}
           {!visible.length&&<div className="empty"><tab.icon size={30}/>
             <b>{search?'Sin coincidencias':tab.key==='pending'?'No hay carreras pendientes':tab.key==='active'?'No hay carreras en curso':'Todavía no hay historial'}</b>
             {search?<button onClick={()=>find('')}>Limpiar búsqueda</button>:<small>{tab.key==='pending'?'Las nuevas solicitudes aparecerán aquí.':tab.key==='active'?'Aquí verás las carreras asignadas.':'Aquí aparecerán las entregas y cancelaciones.'}</small>}
@@ -182,18 +187,19 @@ function Board(){
       </div>
       <section className="drivers">
         <h2><Users size={21}/> Motorizados</h2>
-        <p className="caption">{pending} pendientes · {drivers.filter(t=>t.role==='rider').length} activos</p>
+        <p className="caption">{pending} pendientes · {queue.length} en rotación</p>
+        <p className="caption">Turnos por inscripción · El primero pasa al final con cada pedido.</p>
         <input aria-label="Buscar motorizado" type="search" placeholder="Buscar por correo" value={staffFilter} onChange={e=>filter(e.target.value)}/>
         {pending>0&&<p className="caption">Confirma el correo y el código antes de autorizar.</p>}
         {!staffRows.length&&<p>{staffFilter?'Sin coincidencias':'Las solicitudes de acceso aparecerán aquí.'}</p>}
         {staffRows.map(t=><div key={t.id} className="person">
           <span className="avatar">{t.email.slice(0,2).toUpperCase()}</span>
-          <div><strong>{t.email}</strong><small>{t.role==='rider'?'Activo':t.role==='pending'?'Pendiente':'Desactivado'} · {t.id.slice(-8)}</small></div>
+          <div><strong>{t.email}</strong><small>{t.role==='rider'?(queue.includes(t.id)?(queue[0]===t.id?'1 · Próxima carrera':'Turno '+(queue.indexOf(t.id)+1)):'Fuera de la rotación'):t.role==='pending'?'Pendiente':'Desactivado'} · {t.id.slice(-8)}</small></div>
           <button className={t.role==='rider'?'ghost':'solid'} onClick={async()=>{
             const enable=t.role!=='rider';
             if(!confirm((enable?'¿Autorizar como motorizado a ':'¿Desactivar a ')+t.email+'?'))return;
             try{
-              await updateDoc(doc(connection!.db,'staff',t.id),{role:enable?'rider':'disabled'});
+              await setRider(t.id,enable);
               fail(false);
             }catch{fail(true)}
           }}>{t.role==='rider'?'Desactivar':t.role==='pending'?'Autorizar motorizado':'Reactivar'}</button>
