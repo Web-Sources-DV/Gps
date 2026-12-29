@@ -128,7 +128,8 @@ export async function searchPanamaAddress(
   if (trimmed.length < 3) return [];
 
   const params = new URLSearchParams({
-    q: trimmed,
+    // OpenStreetMap indexes many Panamanian buildings under "P. H.".
+    q: trimmed.replace(/^p\.?\s*h\.?\s+/i, 'P. H. '),
     format: 'jsonv2',
     countrycodes: 'pa',
     limit: '5',

@@ -1,5 +1,6 @@
+import {LocationPicker} from './LocationPicker';
 import {useEffect, useRef, useState} from 'react';
-import {LocateFixed, Search, X} from 'lucide-react';
+import {LocateFixed, MapPin, Search, X} from 'lucide-react';
 import {PANAMA_ZONES} from '../data/panamaZones';
 import {searchPanamaAddress, type LatLng} from '../lib/pricing';
 
@@ -10,6 +11,7 @@ export function AddressField({index,title,point,select,detail,update}:{
   index:number; title:string; point:Point|null; select:(p:Point|null)=>void;
   detail:string; update:(s:string)=>void;
 }) {
+  const [picking,setPicking]=useState(false);
   const [query,setQuery]=useState('');
   const [open,setOpen]=useState(false);
   const [results,setResults]=useState<Point[]>([]);
@@ -20,7 +22,7 @@ export function AddressField({index,title,point,select,detail,update}:{
   const zones=delivery ? [] : PANAMA_ZONES.filter(z=>normalize(z.name).includes(normalize(query.trim())));
   function choose(p:Point|null){
     current.current++;
-    setQuery(''); setOpen(false); setStatus(''); setResults([]); select(p);
+    setPicking(false); setQuery(''); setOpen(false); setStatus(''); setResults([]); select(p);
   }
   async function search(){
     if(status==="Buscando…") return;
@@ -71,7 +73,10 @@ export function AddressField({index,title,point,select,detail,update}:{
         </div>
         <input aria-label={'Detalles de '+title} value={detail} onChange={e=>update(e.target.value)}
           placeholder={title==='Parada'?'Ej. Firmar en notaría':'Detalle opcional (piso, apto.)'}/>
-      </> : <div onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
+      </> : picking ? <LocationPicker
+        onCancel={()=>setPicking(false)}
+        onConfirm={p=>choose({...p,name:query.trim() || 'Entrega marcada en el mapa'})}
+      /> : <div onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
         <div className="relative">
           <input aria-label={title} value={query} placeholder={delivery?'Dirección de entrega':'Dirección o zona'}
             enterKeyHint="search"
@@ -91,8 +96,12 @@ export function AddressField({index,title,point,select,detail,update}:{
         </div>}
         {delivery && !status && <p className="text-xs text-slate-600 mt-2">Escribe la calle o el edificio y pulsa la lupa.</p>}
         {status && <p role="status" className="text-xs mt-2">{status}</p>}
+        {delivery && <button className="flex items-center gap-2 text-sm font-semibold text-cyan-900 py-3"
+          onClick={()=>{
+            current.current++;
+            setResults([]); setStatus(''); setPicking(true);
+          }}><MapPin size={18}/>Marcar entrega en el mapa</button>}
       </div>}
     </div>
   </section>
 }
-
