@@ -66,7 +66,7 @@ export function WhatsAppSheet({
             <BrandLogo variant="crest" className="w-8 h-10 shrink-0" />
             <div>
               <h2 id="wa-sheet-title" className="text-base font-bold text-[#111111]">
-                Listo para enviar al grupo
+                Revisa tu solicitud
               </h2>
               <p className="text-xs text-[#5A5E62] mt-0.5 tabular-nums">
                 {distanceKm.toFixed(1)} km · Total aproximado{' '}
@@ -86,7 +86,7 @@ export function WhatsAppSheet({
 
         <div className="px-5 py-4 overflow-y-auto space-y-3">
           <p className="text-xs text-[#5A5E62] leading-relaxed">
-            Abre WhatsApp para seleccionar el grupo de mensajeros, o copia el mensaje y pégalo directamente en el chat.
+            WhatsApp abrirá el chat de SVS al +507 6316-4022. Pulsa Enviar para solicitar la carrera.
           </p>
           <pre className="rounded-xl border border-[#E2E6EA] bg-[#F8F9FA] p-4 text-xs leading-relaxed text-[#111111] whitespace-pre-wrap font-sans select-all">
             {message}

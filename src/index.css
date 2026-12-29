@@ -59,21 +59,15 @@
   border-top-left-radius: 6px;
 }
 
-.pty-marker-pin {
-  background: transparent;
-  border: none;
+body { background:#f4f6f7; }
+button { cursor:pointer; }
+section input {
+  width:100%; padding:13px 12px; font-size:16px; border:1px solid #cbd5e1; border-radius:12px;
 }
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
-}
+section input:focus { outline:2px solid #155e75; }
+input[type=checkbox] { accent-color:#155e75; width:19px; height:19px; }
+.pin { display:grid; place-items:center; background:#132631; color:white; border-radius:50%; width:26px; height:26px; flex-shrink:0; font-size:13px; font-weight:bold; }
+.mapPin { border:2px solid white; box-shadow:0 2px 7px #0005; cursor:grab; }
+.options { max-height:195px; overflow:auto; border-radius:10px; margin-top:4px; background:#f5f8fa; }
+.options button { display:block; text-align:left; width:100%; padding:12px; font-size:14px; border-bottom:1px solid #e5e9ee; }
+.options button:hover,.options button:focus { background:#e0f2fe; }

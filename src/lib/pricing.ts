@@ -7,7 +7,7 @@ export interface RouteResult {
   distanceKm: number;
   durationMin: number | null;
   geometry: Array<[number, number]>; // [lat, lng]
-  source: 'osrm' | 'estimate';
+  source: 'valhalla' | 'estimate';
 }
 
 export interface FareBreakdown {
@@ -69,77 +69,54 @@ export function calculateFare(distanceKm: number): FareBreakdown {
   };
 }
 
-export async function fetchRoute(
-  pickup: LatLng,
-  dropoff: LatLng,
-  signal?: AbortSignal
-): Promise<RouteResult> {
-  const straightKm = haversineKm(pickup, dropoff);
-
-  if (straightKm < 0.05) {
-    return {
-      distanceKm: 0,
-      durationMin: 0,
-      geometry: [
-        [pickup.lat, pickup.lng],
-        [dropoff.lat, dropoff.lng],
-      ],
-      source: 'estimate',
-    };
+function decodeShape(shape: string) {
+  let i = 0, lat = 0, lng = 0;
+  const geometry: [number, number][] = [];
+  function delta() {
+    let value = 0, shift = 0, next;
+    do {
+      if (i >= shape.length || shift > 30) throw Error('Invalid shape');
+      next = shape.charCodeAt(i++) - 63;
+      value |= (next & 31) << shift;
+      shift += 5;
+    } while (next >= 32);
+    return value & 1 ? ~(value >> 1) : value >> 1;
   }
+  while (i < shape.length) {
+    lat += delta();
+    lng += delta();
+    geometry.push([lat / 1e6, lng / 1e6]);
+  }
+  return geometry;
+}
 
+export async function fetchRoute(points: LatLng[], signal: AbortSignal): Promise<RouteResult> {
+  const query = {
+    locations: points.map(({lat, lng}) => ({lat, lon: lng, type: 'break'})),
+    costing: 'motorcycle',
+    costing_options: { motorcycle: {use_highways: 0, use_tolls: 0, exclude_highways: true, exclude_tolls: true} },
+    units: 'kilometers',
+    shape_format: 'polyline6',
+  };
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5500);
-    const onExternalAbort = () => controller.abort();
-    signal?.addEventListener('abort', onExternalAbort, { once: true });
-
-    const url = `https://router.project-osrm.org/route/v1/driving/${pickup.lng},${pickup.lat};${dropoff.lng},${dropoff.lat}?overview=full&geometries=geojson`;
-    const response = await fetch(url, { signal: controller.signal });
-    window.clearTimeout(timer);
-    signal?.removeEventListener('abort', onExternalAbort);
-
-    if (!response.ok) {
-      throw new Error(`OSRM status ${response.status}`);
+    const url = new URL('https://valhalla1.openstreetmap.de/route');
+    url.searchParams.set('json', JSON.stringify(query));
+    const response = await fetch(url, {signal: AbortSignal.any([signal, AbortSignal.timeout(9500)])});
+    if (!response.ok) throw Error('Route unavailable');
+    const {trip} = await response.json();
+    const {summary, legs} = trip;
+    if (summary.has_toll !== false || summary.has_highway !== false ||
+        !Number.isFinite(summary.length) || summary.length <= 0 ||
+        legs.length !== points.length - 1 ||
+        legs.some((leg: {summary: {has_toll:boolean; has_highway:boolean}; shape:string}) => leg.summary.has_toll || leg.summary.has_highway || !leg.shape)) {
+      throw Error('Unverified route');
     }
-
-    const data = (await response.json()) as {
-      code?: string;
-      routes?: Array<{
-        distance: number;
-        duration: number;
-        geometry?: { coordinates?: Array<[number, number]> };
-      }>;
-    };
-
-    const route = data.routes?.[0];
-    if (data.code !== 'Ok' || !route) {
-      throw new Error('No route found');
-    }
-
-    const geometry: Array<[number, number]> =
-      route.geometry?.coordinates?.map(([lng, lat]) => [lat, lng]) ?? [
-        [pickup.lat, pickup.lng],
-        [dropoff.lat, dropoff.lng],
-      ];
-
-    return {
-      distanceKm: route.distance / 1000,
-      durationMin: Math.max(1, Math.round(route.duration / 60)),
-      geometry,
-      source: 'osrm',
-    };
-  } catch {
-    const estimatedKm = straightKm * PRICING_RULES.roadFactorFallback;
-    return {
-      distanceKm: estimatedKm,
-      durationMin: Math.max(5, Math.round((estimatedKm / 22) * 60)),
-      geometry: [
-        [pickup.lat, pickup.lng],
-        [dropoff.lat, dropoff.lng],
-      ],
-      source: 'estimate',
-    };
+    return {distanceKm: summary.length, durationMin: Math.round(summary.time / 60),
+      geometry: legs.flatMap((leg: {shape: string}) => decodeShape(leg.shape)), source: 'valhalla'};
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const direct = points.slice(1).reduce((sum,p,i) => sum + haversineKm(points[i],p),0);
+    return {distanceKm: direct * PRICING_RULES.roadFactorFallback, durationMin: null, geometry: [], source: 'estimate'};
   }
 }
 
@@ -203,121 +180,6 @@ export async function searchPanamaAddress(
   });
 }
 
-export async function reverseGeocodePanama(
-  point: LatLng,
-  signal?: AbortSignal
-): Promise<string | null> {
-  try {
-    const params = new URLSearchParams({
-      lat: String(point.lat),
-      lon: String(point.lng),
-      format: 'jsonv2',
-      'accept-language': 'es',
-      zoom: '17',
-    });
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?${params.toString()}`,
-      { signal }
-    );
-    if (!response.ok) return null;
-    const data = (await response.json()) as {
-      display_name?: string;
-      name?: string;
-      address?: {
-        road?: string;
-        neighbourhood?: string;
-        suburb?: string;
-      };
-    };
-    const compact = [
-      data.name || data.address?.road,
-      data.address?.neighbourhood || data.address?.suburb,
-    ]
-      .filter(Boolean)
-      .join(', ');
-    if (compact) return compact;
-    return data.display_name ? data.display_name.split(',').slice(0, 2).join(',').trim() : null;
-  } catch {
-    return null;
-  }
-}
-
-export interface OrderSummaryPayload {
-  pickupZone: string;
-  pickupAddress: string;
-  pickupReference: string;
-  pickupCoords: LatLng;
-  dropoffZone: string;
-  dropoffAddress: string;
-  dropoffReference: string;
-  dropoffCoords: LatLng;
-  documentTypeLabel: string;
-  documentDetails: string;
-  clientName: string;
-  clientPhone: string;
-  recipientName: string;
-  paymentMethodLabel: string;
-  notes: string;
-  fare: FareBreakdown;
-  routeSource: 'osrm' | 'estimate';
-}
-
-function mapsLink(coords: LatLng): string {
-  return `https://maps.google.com/?q=${coords.lat.toFixed(6)},${coords.lng.toFixed(6)}`;
-}
-
-export function buildWhatsAppMessage(order: OrderSummaryPayload): string {
-  const lines: string[] = [
-    '*SVS — CUSTODIA LEGAL & LOGÍSTICA*',
-    'Solicitud de envío de documentos',
-    '',
-    `*Valor aproximado:* ${formatUsd(order.fare.totalUsd)} USD`,
-    `*Distancia:* ${order.fare.distanceKm.toFixed(1)} km (${order.routeSource === 'osrm' ? 'ruta vial' : 'estimado vial'})`,
-    order.fare.extraKm > 0
-      ? `*Detalle tarifa:* ${formatUsd(order.fare.baseFare)} base (5 km) + ${order.fare.extraKm.toFixed(1)} km × $0.50 = ${formatUsd(order.fare.extraCharge)}`
-      : `*Detalle tarifa:* ${formatUsd(order.fare.baseFare)} tarifa base (dentro de 5 km)`,
-    '',
-    '*RETIRO (Punto A)*',
-    `Zona: ${order.pickupZone}`,
-  ];
-
-  if (order.pickupAddress.trim()) {
-    lines.push(`Dirección: ${order.pickupAddress.trim()}`);
-  }
-  if (order.pickupReference.trim()) {
-    lines.push(`Referencia: ${order.pickupReference.trim()}`);
-  }
-  lines.push(`Mapa: ${mapsLink(order.pickupCoords)}`);
-
-  lines.push('', '*ENTREGA (Punto B)*', `Zona: ${order.dropoffZone}`);
-  if (order.dropoffAddress.trim()) {
-    lines.push(`Dirección: ${order.dropoffAddress.trim()}`);
-  }
-  if (order.dropoffReference.trim()) {
-    lines.push(`Referencia: ${order.dropoffReference.trim()}`);
-  }
-  lines.push(`Mapa: ${mapsLink(order.dropoffCoords)}`);
-
-  lines.push('', '*DETALLE DEL ENVÍO*', `Tipo: ${order.documentTypeLabel}`);
-  if (order.documentDetails.trim()) {
-    lines.push(`Descripción: ${order.documentDetails.trim()}`);
-  }
-  lines.push(`Pago: ${order.paymentMethodLabel}`);
-
-  if (order.clientName.trim() || order.clientPhone.trim() || order.recipientName.trim()) {
-    lines.push('', '*CONTACTO*');
-    if (order.clientName.trim()) lines.push(`Cliente: ${order.clientName.trim()}`);
-    if (order.clientPhone.trim()) lines.push(`Teléfono: ${order.clientPhone.trim()}`);
-    if (order.recipientName.trim()) lines.push(`Recibe: ${order.recipientName.trim()}`);
-  }
-
-  if (order.notes.trim()) {
-    lines.push('', `*Notas:* ${order.notes.trim()}`);
-  }
-
-  return lines.join('\n');
-}
-
 export function buildWhatsAppUrl(message: string): string {
-  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+  return `https://wa.me/50763164022?text=${encodeURIComponent(message)}`;
 }

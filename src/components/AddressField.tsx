@@ -1,253 +1,72 @@
-import { useEffect, useRef, useState } from 'react';
-import { Loader2, LocateFixed, MapPin, Search } from 'lucide-react';
-import { PANAMA_ZONES, ZONE_SECTORS } from '../data/panamaZones';
-import type { AddressSuggestion, LatLng } from '../lib/pricing';
-import { searchPanamaAddress } from '../lib/pricing';
+import {useEffect, useRef, useState} from 'react';
+import {LocateFixed, Search, X} from 'lucide-react';
+import {PANAMA_ZONES} from '../data/panamaZones';
+import {searchPanamaAddress, type LatLng} from '../lib/pricing';
 
-interface AddressFieldProps {
-  idPrefix: 'pickup' | 'dropoff';
-  badgeLetter: 'A' | 'B';
-  title: string;
-  accentHex: string;
-  zoneId: string;
-  onZoneSelect: (zoneId: string) => void;
-  address: string;
-  onAddressChange: (value: string) => void;
-  reference: string;
-  onReferenceChange: (value: string) => void;
-  onPickCoordsFromSearch: (suggestion: AddressSuggestion) => void;
-  isActiveOnMap: boolean;
-  onActivateOnMap: () => void;
-  onUseGps: () => void;
-  gpsLoading: boolean;
-  coords: LatLng;
-}
+export type Point = LatLng & {name:string};
+const normalize = (s:string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 
-export function AddressField({
-  idPrefix,
-  badgeLetter,
-  title,
-  accentHex,
-  zoneId,
-  onZoneSelect,
-  address,
-  onAddressChange,
-  reference,
-  onReferenceChange,
-  onPickCoordsFromSearch,
-  isActiveOnMap,
-  onActivateOnMap,
-  onUseGps,
-  gpsLoading,
-  coords,
-}: AddressFieldProps) {
-  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [suppressSearch, setSuppressSearch] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setShowSuggestions(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
-
-  useEffect(() => {
-    if (suppressSearch) {
-      setSuppressSearch(false);
-      return;
-    }
-
-    const q = address.trim();
-    if (q.length < 3 || !showSuggestions) {
-      setSuggestions([]);
-      setSearching(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setSearching(true);
-    const timer = window.setTimeout(async () => {
-      try {
-        const results = await searchPanamaAddress(q, controller.signal);
-        setSuggestions(results);
-      } catch {
-        setSuggestions([]);
-      } finally {
-        setSearching(false);
-      }
-    }, 380);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [address, showSuggestions, suppressSearch]);
-
-  const handleSelectSuggestion = (item: AddressSuggestion) => {
-    setSuppressSearch(true);
-    setShowSuggestions(false);
-    setSuggestions([]);
-    onPickCoordsFromSearch(item);
-  };
-
-  return (
-    <section
-      className="space-y-3 py-4 border-b border-[#E2E6EA] first:pt-1"
-      aria-labelledby={`${idPrefix}-heading`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md font-mono text-xs font-bold text-white shrink-0"
-            style={{ backgroundColor: accentHex }}
-          >
-            {badgeLetter}
-          </span>
-          <h2 id={`${idPrefix}-heading`} className="text-sm font-bold text-[#111111]">
-            {title}
-          </h2>
+export function AddressField({index,title,point,select,detail,update}:{
+  index:number; title:string; point:Point|null; select:(p:Point|null)=>void;
+  detail:string; update:(s:string)=>void;
+}) {
+  const [query,setQuery]=useState('');
+  const [open,setOpen]=useState(false);
+  const [results,setResults]=useState<Point[]>([]);
+  const [status,setStatus]=useState('');
+  const current=useRef(0);
+  useEffect(()=>()=>{current.current++},[]);
+  const zones=PANAMA_ZONES.filter(z=>normalize(z.name).includes(normalize(query.trim())));
+  function choose(p:Point|null){
+    current.current++;
+    setQuery(''); setOpen(false); setStatus(''); setResults([]); select(p);
+  }
+  async function search(){
+    if(query.trim().length<3) return;
+    const id=++current.current;
+    setStatus('Buscando…'); setOpen(true);
+    try{
+      const matches=await searchPanamaAddress(query,AbortSignal.timeout(6000));
+      if(current.current!==id)return;
+      setResults(matches.map(m=>({...m,name:m.displayName.split(',').slice(0,3).join(', ')})));
+      setStatus(matches.length?'':'Sin resultados. Elige una zona cercana y ajusta el pin después.');
+    }catch{if(current.current===id)setStatus('Elige una zona cercana y luego ajusta el pin en el mapa.')}
+  }
+  function gps(){
+    const id=++current.current;
+    const fail=()=>{if(current.current===id)setStatus('GPS no disponible. Busca tu zona.')};
+    if(!navigator.geolocation)return fail();
+    setStatus('Localizando…');
+    navigator.geolocation.getCurrentPosition(({coords})=>{
+      if(current.current===id)choose({name:'Mi ubicación',lat:coords.latitude,lng:coords.longitude});
+    },fail,{timeout:8000,enableHighAccuracy:true});
+  }
+  return <section className="flex gap-3">
+    <span className="pin">{index}</span>
+    <div className="flex-1 min-w-0">
+      <h2 className="font-bold text-sm mb-2">{title}</h2>
+      {point ? <>
+        <div className="flex justify-between gap-2 items-center mb-2">
+          <strong className="text-lg leading-tight break-words min-w-0">{point.name}</strong>
+          <button aria-label={'Cambiar '+title} onClick={()=>choose(null)} className="p-2 rounded-full bg-slate-100"><X size={16}/></button>
         </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onUseGps}
-            disabled={gpsLoading}
-            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-[#D8DCE0] bg-white px-2.5 text-xs font-medium text-[#111111] hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-            title="Usar ubicación actual del dispositivo"
-          >
-            {gpsLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-            <span>Mi GPS</span>
-          </button>
-          <button
-            type="button"
-            onClick={onActivateOnMap}
-            aria-pressed={isActiveOnMap}
-            className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              isActiveOnMap
-                ? 'border-transparent text-white'
-                : 'border-[#D8DCE0] bg-white text-[#111111] hover:bg-slate-50'
-            }`}
-            style={isActiveOnMap ? { backgroundColor: accentHex } : undefined}
-          >
-            <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{isActiveOnMap ? 'Activo en mapa' : 'Elegir en mapa'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Zona selector */}
-      <div>
-        <label htmlFor={`${idPrefix}-zone`} className="block text-xs font-medium text-[#5A5E62] mb-1">
-          Zona de {idPrefix === 'pickup' ? 'retiro' : 'entrega'}
-        </label>
-        <select
-          id={`${idPrefix}-zone`}
-          value={zoneId}
-          onChange={(e) => onZoneSelect(e.target.value)}
-          className="w-full min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#111111] focus:border-[#111111] focus:outline-none focus:ring-2 focus:ring-[#111111]/10 transition-colors"
-        >
-          <option value="custom">Ubicación personalizada en el mapa</option>
-          {ZONE_SECTORS.map((sector) => (
-            <optgroup key={sector} label={sector}>
-              {PANAMA_ZONES.filter((z) => z.sector === sector).map((zone) => (
-                <option key={zone.id} value={zone.id}>
-                  {zone.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </div>
-
-      {/* Dirección con autocompletado gratuito OpenStreetMap */}
-      <div ref={wrapperRef} className="relative">
-        <label htmlFor={`${idPrefix}-address`} className="block text-xs font-medium text-[#5A5E62] mb-1">
-          Buscar dirección en Panamá
-        </label>
+        <input aria-label={'Detalles de '+title} value={detail} onChange={e=>update(e.target.value)}
+          placeholder={title==='Parada'?'Ej. Firmar en notaría':'Detalle opcional (piso, apto.)'}/>
+      </> : <div onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}}>
         <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8C9298]"
-            aria-hidden="true"
-          />
-          <input
-            id={`${idPrefix}-address`}
-            type="text"
-            value={address}
-            onFocus={() => setShowSuggestions(true)}
-            onChange={(e) => {
-              onAddressChange(e.target.value);
-              setShowSuggestions(true);
-            }}
-            placeholder={
-              idPrefix === 'pickup'
-                ? 'Ej. Calle 50, Torre Global Bank...'
-                : 'Ej. Costa del Este, Town Center...'
-            }
-            autoComplete="off"
-            className="w-full min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white pl-9 pr-9 text-sm text-[#111111] placeholder:text-[#8C9298] focus:border-[#111111] focus:outline-none focus:ring-2 focus:ring-[#111111]/10 transition-colors"
-          />
-          {searching && (
-            <Loader2
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-[#5A5E62]"
-              aria-hidden="true"
-            />
-          )}
+          <input aria-label={title} value={query} placeholder="Dirección o zona"
+            onFocus={()=>setOpen(true)} onChange={e=>{current.current++;setResults([]);setStatus('');setQuery(e.target.value);setOpen(true)}}
+            onKeyDown={e=>{if(e.key==='Enter')search();if(e.key==='Escape')setOpen(false)}} style={{paddingRight:42}}/>
+          <button className="absolute right-0 top-0 h-full px-3" aria-label={query?'Buscar dirección':'Usar mi ubicación'} onClick={query?search:gps}>
+            {query?<Search size={19}/>:<LocateFixed size={19}/>}
+          </button>
         </div>
-
-        {showSuggestions && suggestions.length > 0 && (
-          <ul
-            className="absolute left-0 right-0 top-[calc(100%+4px)] z-30 max-h-60 overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white shadow-lg divide-y divide-[#F1F5F9]"
-            role="listbox"
-          >
-            {suggestions.map((item, index) => (
-              <li key={`${item.lat}-${item.lng}-${index}`}>
-                <button
-                  type="button"
-                  onClick={() => handleSelectSuggestion(item)}
-                  className="w-full px-3.5 py-2.5 text-left hover:bg-[#F8F9FA] transition-colors cursor-pointer"
-                >
-                  <span className="block text-xs font-semibold text-[#111111]">
-                    {item.shortLabel}
-                  </span>
-                  <span className="block text-[11px] text-[#5A5E62] truncate mt-0.5">
-                    {item.displayName}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* Referencia / dirección exacta */}
-      <div>
-        <label htmlFor={`${idPrefix}-ref`} className="block text-xs font-medium text-[#5A5E62] mb-1">
-          Dirección exacta / referencia (edificio, piso, oficina)
-        </label>
-        <input
-          id={`${idPrefix}-ref`}
-          type="text"
-          value={reference}
-          onChange={(e) => onReferenceChange(e.target.value)}
-          placeholder="Ej. Piso 8, Ofic. 802, recepción con cédula"
-          className="w-full min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#111111] placeholder:text-[#8C9298] focus:border-[#111111] focus:outline-none focus:ring-2 focus:ring-[#111111]/10 transition-colors"
-        />
-      </div>
-
-      <p className="text-[11px] text-[#5A5E62] font-mono tabular-nums">
-        Coordenadas: {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
-      </p>
-    </section>
-  );
+        {open && <div className="options">
+          {query.trim().length>=3 && <button onClick={search}>Buscar «{query}» en Panamá</button>}
+          {[...results,...zones].map((p,i)=><button key={i} onClick={()=>choose(p)}>{p.name}</button>)}
+        </div>}
+        {status && <p role="status" className="text-xs mt-2">{status}</p>}
+      </div>}
+    </div>
+  </section>
 }
