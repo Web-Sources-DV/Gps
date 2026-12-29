@@ -1,3 +1,4 @@
+import {available as onDuty,schedule} from '../offers';
 import {Truck,Route,Layers,MapPin,ChevronDown,Users,Search,ArrowRight,Package,ChevronRight} from 'lucide-react';
 import {TeamHeader} from './TeamHeader';
 import './team.css';
@@ -23,6 +24,10 @@ function useJobs(filter:string,value:string){
         .sort((a,b)=>(b.created?.seconds??0)-(a.created?.seconds??0)));
     },()=>{set([]);fail(true)});
   },[filter,value]);
+  useEffect(()=>{
+    const stops=rows.flatMap(j=>j.state==='offered'&&j.updated?[schedule(connection!.db,j.id,j.updated)]:[]);
+    return ()=>stops.forEach(stop=>stop());
+  },[rows]);
   return {rows,error};
 }
 export function Order({points,km,estimate}:{points:Stop[];km:number;estimate:boolean}){
@@ -115,6 +120,7 @@ function Ticket({job,mode,team=[],after}:{after?:(s:State)=>void;job:Job;mode:st
 
   return <article className={card}>
     <div className="flex flex-wrap justify-between gap-2"><b>{code(job.id)}</b><b className="text-teal-800">{labels[s]}</b></div>
+    {s==='pending'&&<p>Nadie aceptó a tiempo. La carrera queda pendiente de asignación manual.</p>}
     <p>{job.stops} puntos · {job.tenths/10} km · {formatUsd(calculateFare(job.tenths/10).totalUsd)} aprox.{job.estimate?' · Ruta por verificar':''}</p>
     <button className="underline" onClick={()=>toggle(!expand)}>{expand?'Ocultar detalles':'Ver detalles'}</button>
     {expand&&<Info id={job.id}/>}
@@ -140,12 +146,12 @@ function Board(){
   const [queue,setQueue]=useState<string[]>([]);
   useEffect(()=>onSnapshot(rotationRef(),snapshot=>{
     const q=snapshot.data() as Rotation|undefined;
-    if(q)setQueue([...q.order.slice(q.pos),...q.order.slice(0,q.pos)]);
+    if(q)setQueue(onDuty(q));
   },()=>fail(true)),[]);
   useEffect(()=>{
     return onSnapshot(collection(connection!.db,'staff'),s=>set(s.docs.map(d=>({...d.data(),id:d.id} as Staff))),()=>fail(true));
   },[]);
-  const drivers=team.filter(t=>['pending','rider','disabled'].includes(t.role) && (t.role!=='rider'||queue.includes(t.id)))
+  const drivers=team.filter(t=>['pending','rider','disabled'].includes(t.role))
     .sort((a,b)=>(a.role==='rider'?queue.indexOf(a.id):Infinity)-(b.role==='rider'?queue.indexOf(b.id):Infinity));
   const pending=drivers.filter(t=>t.role==='pending').length;
   const [view,show]=useState<'pending'|'active'|'closed'|null>(null);
@@ -194,7 +200,7 @@ function Board(){
         {!staffRows.length&&<p>{staffFilter?'Sin coincidencias':'Las solicitudes de acceso aparecerán aquí.'}</p>}
         {staffRows.map(t=><div key={t.id} className="person">
           <span className="avatar">{t.email.slice(0,2).toUpperCase()}</span>
-          <div><strong>{t.email}</strong><small>{t.role==='rider'?(queue.includes(t.id)?(queue[0]===t.id?'1 · Próxima carrera':'Turno '+(queue.indexOf(t.id)+1)):'Fuera de la rotación'):t.role==='pending'?'Pendiente':'Desactivado'} · {t.id.slice(-8)}</small></div>
+          <div><strong>{t.email}</strong><small>{t.role==='rider'?(queue.includes(t.id)?(queue[0]===t.id?'1 · Próxima carrera':'Turno '+(queue.indexOf(t.id)+1)):'Fuera de servicio'):t.role==='pending'?'Pendiente':'Desactivado'} · {t.id.slice(-8)}</small></div>
           <button className={t.role==='rider'?'ghost':'solid'} onClick={async()=>{
             const enable=t.role!=='rider';
             if(!confirm((enable?'¿Autorizar como motorizado a ':'¿Desactivar a ')+t.email+'?'))return;

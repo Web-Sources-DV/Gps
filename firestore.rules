@@ -21,23 +21,55 @@ service cloud.firestore {
     function nextRotation() {
       return getAfter(/databases/$(db)/documents/dispatch/rotation).data;
     }
+    function ready(q) { return q.get('line',q.order).removeAll(q.get('off',[])); }
+    function timer(id) { return /databases/$(db)/documents/offers/$(id); }
+    function timed(id,d,skipped) {
+      let t=getAfter(timer(id)).data;
+      return t.driver==d.driver && t.since==request.time && t.skipped==skipped;
+    }
+    match /offers/{id} {
+      allow get: if signed();
+      allow list: if rider() || admin();
+      function linked(){
+        let j=getAfter(/databases/$(db)/documents/jobs/$(id)).data;
+        return j.updated==request.time && j.state=='offered' && request.resource.data.keys().hasOnly(['driver','skipped','since']);
+      }
+      allow create,update: if signed() && linked();
+      allow delete: if signed() && getAfter(/databases/$(db)/documents/jobs/$(id)).data.state!='offered';
+    }
     function offered(d,id) {
       let q=rotation();
       let after=nextRotation();
-      return q.order.size()>0 && d.driver==q.order[q.pos] && d.state=='offered'
+      return ready(q).size()>0 && d.driver==ready(q)[0] && timed(id,d,[]) && d.state=='offered'
         && active(d.driver) && after.last==id && q.last!=id;
     }
     match /dispatch/rotation {
-      allow get: if customer() || admin();
+      allow get: if customer() || admin() || rider();
       function advance(a,b) {
         let id=b.last;
-        return b.diff(a).affectedKeys().hasOnly(['pos','last'])
-          && a.order.size()>0 && b.pos==(a.pos+1)%a.order.size()
+        let driver=ready(a)[0];
+        return b.diff(a).affectedKeys().hasOnly(['line','last'])
+          && b.line==a.get('line',a.order).removeAll([driver]).concat([driver])
           && id is string && id.matches('[a-zA-Z0-9]{20}') && id!=a.last
           && !exists(/databases/$(db)/documents/jobs/$(id))
           && getAfter(/databases/$(db)/documents/jobs/$(id)).data.owner==uid();
       }
-      allow update: if (customer() && advance(resource.data,request.resource.data)) || admin();
+      function forward(a,b){
+        let id=b.fallback;
+        let before=get(/databases/$(db)/documents/jobs/$(id)).data;
+        let after=getAfter(/databases/$(db)/documents/jobs/$(id)).data;
+        return b.diff(a).affectedKeys().hasOnly(['line','fallback'])
+          && before.state=='offered' && after.state=='offered' && after.updated==request.time
+          && request.time>=before.updated+duration.value(60,'s') && before.driver!=after.driver
+          && b.line==a.get('line',a.order).removeAll([after.driver]).concat([after.driver]);
+      }
+      function toggle(a,b){
+        let off=a.get('off',[]);
+        return rider() && uid() in a.order && b.diff(a).affectedKeys().hasOnly(['off'])
+          && (b.off==off.removeAll([uid()]) || (!(uid() in off) && b.off==off.concat([uid()])));
+      }
+      allow update: if toggle(resource.data,request.resource.data) || (customer() && advance(resource.data,request.resource.data)) || admin()
+        || (signed() && 'fallback' in request.resource.data && forward(resource.data,request.resource.data));
     }
 
     match /staff/{id} {
@@ -90,10 +122,21 @@ service cloud.firestore {
           || (a=='picked' && b in ['processing','delivering'])
           || (a=='processing' && b=='delivering') || (a=='delivering' && b=='done');
       }
+      function expired(a,b){
+        let skipped=get(timer(id)).data.skipped.concat([a.driver]);
+        let choices=ready(rotation()).removeAll(skipped);
+        return (rider() || admin() || a.owner==uid()) && request.time>=a.updated+duration.value(60,'s')
+          && (choices.size()==0 ? b.state=='pending' && b.driver==''
+            : b.state=='offered' && b.driver==choices[0] && timed(id,b,skipped) && nextRotation().fallback==id
+              && nextRotation().line==rotation().get('line',rotation().order).removeAll([b.driver]).concat([b.driver]));
+      }
       function change(a,b) {
         return b.diff(a).affectedKeys().hasOnly(['driver','state','updated']) && b.updated==request.time
-          && ((a.state in ['pending','offered','assigned'] && b.state=='offered' && admin() && active(b.driver) && a.driver!=b.driver)
-            || (a.state=='offered' && b.state=='assigned' && assigned(a) && b.driver==a.driver)
+          && (b.state=='offered' || a.state!='offered' || !existsAfter(timer(id)))
+          && ((a.state in ['pending','offered','assigned'] && b.state=='offered' && admin() && b.driver in ready(rotation()) && timed(id,b,[]) && active(b.driver) && a.driver!=b.driver)
+            || (a.state=='offered' && b.state=='assigned' && assigned(a) && b.driver==a.driver
+              && request.time<a.updated+duration.value(60,'s'))
+            || (a.state=='offered' && b.state in ['pending','offered'] && expired(a,b))
             || (b.driver==a.driver && (admin() || assigned(a)) && transition(a.state,b.state))
             || (b.driver==a.driver && b.state=='cancelled' && !(a.state in ['done','cancelled'])
               && (admin() || (a.owner==uid() && a.state in ['pending','offered']))));

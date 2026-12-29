@@ -1,3 +1,4 @@
+import {offer,type Queue} from './offers';
 import {placeOrder} from './rotation';
 import {initializeApp} from 'firebase/app';
 import {getAuth,connectAuthEmulator} from 'firebase/auth';
@@ -22,9 +23,9 @@ export type Stop={lat:number;lng:number;name:string;detail:string};
 export type Details={points:Stop[];name:string;phone:string;recipient:string;payment:string};
 export const labels={offered:'Por aceptar',pending:'Pendiente',assigned:'Aceptada',driving:'En camino',picked:'Recogido',processing:'En trámite',delivering:'En entrega',done:'Entregado',cancelled:'Cancelado'};
 export type State=keyof typeof labels;
-export type Job={id:string;owner:string;driver:string;state:State;tenths:number;estimate:boolean;stops:number;created:{seconds:number}|null};
+export type Job={id:string;owner:string;driver:string;state:State;tenths:number;estimate:boolean;stops:number;updated:import("firebase/firestore").Timestamp|null;created:{seconds:number}|null};
 export const code=(id:string)=>'SVS-'+id.slice(0,8).toUpperCase();
-export type Rotation={order:string[]; pos:number; last:string};
+export type Rotation=Queue & { pos:number; last:string};
 export function rotationRef(){return doc(connection!.db,'dispatch','rotation')}
 export async function setRider(id:string,enable:boolean){
   const {db}=connection!;
@@ -42,13 +43,14 @@ export async function setRider(id:string,enable:boolean){
       const index=others.findIndex(s=>s.data()?.joinedAt?.toMillis()>current.joinedAt?.toMillis());
       order.splice(index<0?order.length:index,0,id);
     }
-    const next=[...q.order.slice(q.pos),...q.order.slice(0,q.pos)].find(x=>x!==id);
-    const previous=q.order[(q.pos+q.order.length-1)%q.order.length];
-    const pos=!q.last || !next ? 0 : enable
-      ? (order.indexOf(previous)+1)%order.length
-      : order.indexOf(next);
+    const line=(q.line??q.order).filter(x=>x!==id);
+    if(enable){
+      const successor=order.slice(order.indexOf(id)+1).find(x=>line.includes(x));
+      const index=successor?line.indexOf(successor):-1;
+      line.splice(index<0||(!index&&q.last)?line.length:index,0,id);
+    }
     tx.update(ref,{role:enable?'rider':'disabled'});
-    tx.update(rotationRef(),{order,pos});
+    tx.update(rotationRef(),{order,line,off:(q.off??[]).filter(x=>x!==id)});
   });
 }
 export async function book(details:Details,km:number,estimate:boolean){
@@ -60,6 +62,9 @@ export async function change(job:Job,state:State,driver=job.driver){
   await runTransaction(connection!.db,async tx=>{
     const data=(await tx.get(ref)).data();
     if(!data || data.state!==job.state || data.driver!==job.driver)throw Error('changed');
+    const timer=doc(connection!.db,'offers',job.id);
+    if(state==='offered')tx.set(timer,offer(driver));
+    else if(job.state==='offered')tx.delete(timer);
     tx.update(ref,{state,driver,updated:serverTimestamp()});
   });
 }
