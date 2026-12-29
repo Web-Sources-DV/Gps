@@ -1,3 +1,5 @@
+import {enabled,staffPage,demo} from './dispatch';
+import {Order,Tracking,Team} from './components/Dispatch';
 import {useEffect,useMemo,useState} from 'react';
 import {Plus, MessageCircle, X} from 'lucide-react';
 import {BrandLogo} from './components/BrandLogo';
@@ -7,6 +9,12 @@ import {WhatsAppSheet} from './components/WhatsAppSheet';
 import {calculateFare,fetchRoute,formatUsd,haversineKm,type RouteResult} from './lib/pricing';
 
 export default function App(){
+  return <>
+    {demo&&<div className="bg-amber-100 text-center p-2">Demo local · Usa solo datos ficticios</div>}
+    {enabled&&staffPage?<Team/>:<Client/>}
+  </>;
+}
+function Client(){
   const [places,setPlaces]=useState<(Point|null)[]>([null,null,null]);
   const [notes,setNotes]=useState(['','','']);
   const [stop,setStop]=useState(false);
@@ -91,10 +99,12 @@ export default function App(){
             {estimated&&<p className="text-sm text-amber-900 mt-3">No pudimos verificar la ruta. Confirma la distancia y el precio por WhatsApp.</p>}
           </>}
         </div>
+        {enabled&&route&&<Order km={fare.distanceKm} estimate={estimated} points={points.map((p,i)=>({name:p.name,lat:p.lat,lng:p.lng,detail:notes[back&&i===2?0:stop?i:i*2]}))}/>}
         {route&&<><button onClick={()=>setOpen(true)} className="mt-5 w-full rounded-xl bg-emerald-800 text-white flex gap-2 items-center justify-center font-bold py-4"><MessageCircle size={20}/>Solicitar por WhatsApp</button>
         <WhatsAppSheet open={open} onClose={()=>setOpen(false)} message={message} totalUsd={fare.totalUsd} distanceKm={fare.distanceKm}/></>}
       </>}
     </article>
+    {enabled&&<Tracking/>}
     <footer className="text-center text-xs text-slate-500 mt-5">SVS · Panamá · +507 6316-4022</footer>
   </main>
 }

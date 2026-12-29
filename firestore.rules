@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function role(r) {
+      return signed() && exists(/databases/$(db)/documents/staff/$(uid()))
+        && get(/databases/$(db)/documents/staff/$(uid())).data.role == r;
+    }
+    function admin() { return role('admin'); }
+    function rider() { return role('rider'); }
+    function active(id) {
+      return id is string && get(/databases/$(db)/documents/staff/$(id)).data.role == 'rider';
+    }
+    match /staff/{id} {
+      allow get: if signed() && (uid()==id || admin());
+      allow list: if admin();
+      allow create: if signed() && uid()==id && request.auth.token.firebase.sign_in_provider=='password'
+        && request.resource.data.keys().hasOnly(['email','role'])
+        && request.resource.data.email==request.auth.token.email
+        && request.resource.data.role=='pending';
+      allow update: if admin() && uid()!=id && resource.data.role!='admin'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+        && request.resource.data.role in ['rider','disabled'];
+    }
+    function assigned(d) { return rider() && d.driver==uid(); }
+    function visible(d) { return signed() && (d.owner==uid() || admin() || assigned(d)); }
+    function point(p) {
+      return p.keys().hasOnly(['lat','lng','name','detail']) && p.lat is number && p.lng is number
+        && p.lat>=-90 && p.lat<=90 && p.lng>=-180 && p.lng<=180
+        && p.name is string && p.name.size()>0 && p.name.size()<=500
+        && p.detail is string && p.detail.size()<=300;
+    }
+    match /details/{id} {
+      allow get: if visible(get(/databases/$(db)/documents/jobs/$(id)).data);
+      function valid(d) {
+        return d.keys().hasOnly(['name','phone','recipient','payment','points'])
+          && d.name is string && d.name.size()>0 && d.name.size()<=100
+          && d.phone is string && d.phone.matches('[0-9]{7,15}')
+          && d.recipient is string && d.recipient.size()<=150
+          && d.payment in ['Yappy','Efectivo','Transferencia']
+          && d.points is list && d.points.size() in [2,3] && point(d.points[0]) && point(d.points[1])
+          && (d.points.size()==2 || point(d.points[2]));
+      }
+      allow create: if signed() && valid(request.resource.data)
+        && !exists(/databases/$(db)/documents/jobs/$(id))
+        && getAfter(/databases/$(db)/documents/jobs/$(id)).data.owner==uid();
+    }
+    match /jobs/{id} {
+      allow read: if visible(resource.data) || (rider() && resource.data.state=='pending');
+      function valid(d) {
+        return d.keys().hasOnly(['owner','driver','state','created','updated','tenths','stops','estimate'])
+          && d.owner==uid() && d.driver=='' && d.state=='pending'
+          && d.created==request.time && d.updated==request.time
+          && d.tenths is int && d.tenths>=0 && d.tenths<=20000 && d.estimate is bool
+          && d.stops==getAfter(/databases/$(db)/documents/details/$(id)).data.points.size();
+      }
+      allow create: if signed() && request.auth.token.firebase.sign_in_provider=='anonymous' && valid(request.resource.data);
+      function transition(a,b) {
+        return (a=='assigned' && b=='driving') || (a=='driving' && b=='picked')
+          || (a=='picked' && b in ['processing','delivering'])
+          || (a=='processing' && b=='delivering') || (a=='delivering' && b=='done');
+      }
+      function change(a,b) {
+        return b.diff(a).affectedKeys().hasOnly(['driver','state','updated']) && b.updated==request.time
+          && ((a.state=='pending' && b.state=='assigned' && ((rider() && b.driver==uid()) || (admin() && active(b.driver))))
+            || (b.driver==a.driver && (admin() || assigned(a)) && transition(a.state,b.state))
+            || (admin() && a.state=='assigned' && b.state=='pending' && b.driver=='')
+            || (b.driver==a.driver && b.state=='cancelled' && !(a.state in ['done','cancelled'])
+              && (admin() || (a.owner==uid() && a.state=='pending'))));
+      }
+      allow update: if signed() && change(resource.data,request.resource.data);
+    }
+  }
+}
