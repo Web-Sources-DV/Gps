@@ -136,7 +136,7 @@ function History({uid}:{uid:string}){
 export function Tracking(){
   const [uid,set]=useState('');
   useEffect(()=>onAuthStateChanged(connection!.auth,u=>set(u?.uid||'')),[]);
-  return <>{uid&&<History key={uid} uid={uid}/>}<a className="block text-center mt-6 underline text-sm" href="?equipo">Administración</a></>
+  return uid ? <History key={uid} uid={uid}/> : null;
 }
 function Board(){
 
