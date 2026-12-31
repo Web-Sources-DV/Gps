@@ -53,9 +53,22 @@ export async function setRider(id:string,enable:boolean){
     tx.update(rotationRef(),{order,line,off:(q.off??[]).filter(x=>x!==id)});
   });
 }
+// Firestore is authoritative. The minute sweep recovers missed notifications.
+async function notifyTurn(id:string){
+  if(demo)return;
+  try{
+    const token=await connection!.auth.currentUser?.getIdToken();
+    if(!token)return;
+    await fetch('https://svs-avisos.svs-envios-76006.workers.dev/'+id,{
+      method:'POST',headers:{Authorization:'Bearer '+token},keepalive:true,redirect:'error'
+    });
+  }catch{ /* A saved order must never be submitted twice on a network error. */ }
+}
 export async function book(details:Details,km:number,estimate:boolean){
   const {db,auth}=connection!;
-  return code(await placeOrder(db,auth.currentUser!.uid,details,km,estimate));
+  const id=await placeOrder(db,auth.currentUser!.uid,details,km,estimate);
+  void notifyTurn(id);
+  return code(id);
 }
 export async function change(job:Job,state:State,driver=job.driver){
   const ref=doc(connection!.db,'jobs',job.id);
@@ -67,4 +80,5 @@ export async function change(job:Job,state:State,driver=job.driver){
     else if(job.state==='offered')tx.delete(timer);
     tx.update(ref,{state,driver,updated:serverTimestamp()});
   });
+  if(state==="offered")void notifyTurn(job.id);
 }

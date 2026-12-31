@@ -12,8 +12,18 @@ service cloud.firestore {
     function active(id) {
       return id is string && get(/databases/$(db)/documents/staff/$(id)).data.role == 'rider';
     }
+    function dispatcher(){ return signed() && uid()=='imHYwXMAsHX5kyqvtQpLiGONOKY2'; }
+    match /phones/{id} {
+      allow get: if dispatcher() || (rider() && uid()==id);
+      allow create,update: if rider() && uid()==id && request.resource.data.keys().hasOnly(['subscription'])
+        && request.resource.data.subscription is string && request.resource.data.subscription.size()<4096;
+      allow delete: if signed() && uid()==id;
+    }
+    match /alerts/{id} {
+      allow read,write: if dispatcher();
+    }
     function customer() {
-      return signed() && request.auth.token.firebase.sign_in_provider=='anonymous';
+      return signed() && !dispatcher() && request.auth.token.firebase.sign_in_provider=='anonymous';
     }
     function rotation() {
       return get(/databases/$(db)/documents/dispatch/rotation).data;
@@ -29,7 +39,7 @@ service cloud.firestore {
     }
     match /offers/{id} {
       allow get: if signed();
-      allow list: if rider() || admin();
+      allow list: if rider() || admin() || dispatcher();
       function linked(){
         let j=getAfter(/databases/$(db)/documents/jobs/$(id)).data;
         return j.updated==request.time && j.state=='offered' && request.resource.data.keys().hasOnly(['driver','skipped','since']);
@@ -44,7 +54,7 @@ service cloud.firestore {
         && active(d.driver) && after.last==id && q.last!=id;
     }
     match /dispatch/rotation {
-      allow get: if customer() || admin() || rider();
+      allow get: if customer() || admin() || rider() || dispatcher();
       function advance(a,b) {
         let id=b.last;
         let driver=ready(a)[0];
@@ -125,7 +135,7 @@ service cloud.firestore {
       function expired(a,b){
         let skipped=get(timer(id)).data.skipped.concat([a.driver]);
         let choices=ready(rotation()).removeAll(skipped);
-        return (rider() || admin() || a.owner==uid()) && request.time>=a.updated+duration.value(60,'s')
+        return (dispatcher() || rider() || admin() || a.owner==uid()) && request.time>=a.updated+duration.value(60,'s')
           && (choices.size()==0 ? b.state=='pending' && b.driver==''
             : b.state=='offered' && b.driver==choices[0] && timed(id,b,skipped) && nextRotation().fallback==id
               && nextRotation().line==rotation().get('line',rotation().order).removeAll([b.driver]).concat([b.driver]));
