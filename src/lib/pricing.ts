@@ -90,7 +90,7 @@ function decodeShape(shape: string) {
   return geometry;
 }
 
-export async function fetchRoute(points: LatLng[], signal: AbortSignal): Promise<RouteResult> {
+export async function fetchRoute(points: LatLng[], signal: AbortSignal, mode: "quote" | "tracking" = "quote"): Promise<RouteResult> {
   const query = {
     locations: points.map(({lat, lng}) => ({lat, lon: lng, type: 'break'})),
     costing: 'motorcycle',
@@ -105,10 +105,11 @@ export async function fetchRoute(points: LatLng[], signal: AbortSignal): Promise
     if (!response.ok) throw Error('Route unavailable');
     const {trip} = await response.json();
     const {summary, legs} = trip;
-    if (summary.has_toll !== false || summary.has_highway !== false ||
+    if ((mode==="quote" && (summary.has_toll !== false || summary.has_highway !== false)) ||
+        !Number.isFinite(summary.time) || summary.time < 0 ||
         !Number.isFinite(summary.length) || summary.length <= 0 ||
         legs.length !== points.length - 1 ||
-        legs.some((leg: {summary: {has_toll:boolean; has_highway:boolean}; shape:string}) => leg.summary.has_toll || leg.summary.has_highway || !leg.shape)) {
+        legs.some((leg: {summary: {has_toll:boolean; has_highway:boolean}; shape:string}) => (mode==="quote" && (leg.summary.has_toll || leg.summary.has_highway)) || !leg.shape)) {
       throw Error('Unverified route');
     }
     return {distanceKm: summary.length, durationMin: Math.round(summary.time / 60),

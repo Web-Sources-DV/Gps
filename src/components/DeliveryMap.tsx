@@ -22,7 +22,7 @@ export function DeliveryMap({points,route,move,rider}:{points:LatLng[];route:Rou
     const bounds=L.latLngBounds(points);
     if(route?.geometry.length){
       L.polyline(route.geometry,{color:'white',weight:9,opacity:.9}).addTo(group);
-      const line=L.polyline(route.geometry,{color:'#0f766e',weight:5}).addTo(group);
+      const line=L.polyline(route.geometry,{color:rider?'#18b8f4':'#0f766e',weight:5}).addTo(group);
       bounds.extend(line.getBounds());
     }
     const back=points.length===3 && points[0].lat===points[2].lat && points[0].lng===points[2].lng;

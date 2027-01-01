@@ -118,7 +118,7 @@ service cloud.firestore {
         && getAfter(/databases/$(db)/documents/jobs/$(id)).data.owner==uid();
     }
     function moving(j) {
-      return j.state in ['driving','picked','processing','delivering'];
+      return j.state in ['assigned','driving','picked','processing','delivering'];
     }
     function locationPath(id) { return /databases/$(db)/documents/locations/$(id); }
     function fresh(f) {
@@ -138,7 +138,7 @@ service cloud.firestore {
       allow create,update: if signed() && assigned(trip()) && moving(trip())
         && moving(getAfter(/databases/$(db)/documents/jobs/$(id)).data) && validFix(request.resource.data);
       allow delete: if signed() && (assigned(trip()) || admin())
-        && getAfter(/databases/$(db)/documents/jobs/$(id)).data.state in ['done','cancelled'];
+        && getAfter(/databases/$(db)/documents/jobs/$(id)).data.state in ['offered','done','cancelled'];
     }
     function arrived(id,index) {
       let f=get(locationPath(id)).data;
@@ -174,7 +174,7 @@ service cloud.firestore {
       }
       function change(a,b) {
         return b.diff(a).affectedKeys().hasOnly(['driver','state','updated']) && b.updated==request.time
-          && (!(b.state in ['done','cancelled']) || !moving(a) || !existsAfter(locationPath(id)))
+          && (!(b.state in ['offered','done','cancelled']) || !moving(a) || !existsAfter(locationPath(id)))
           && (b.state=='offered' || a.state!='offered' || !existsAfter(timer(id)))
           && ((a.state in ['pending','offered','assigned'] && b.state=='offered' && admin() && b.driver in ready(rotation()) && timed(id,b,[]) && active(b.driver) && a.driver!=b.driver)
             || (a.state=='offered' && b.state=='assigned' && assigned(a) && b.driver==a.driver
