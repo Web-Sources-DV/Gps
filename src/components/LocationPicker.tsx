@@ -1,3 +1,4 @@
+import {streetMap} from '../lib/streetMap';
 import {useEffect, useRef, useState} from 'react';
 import L from 'leaflet';
 import {CENTRAL_HUB} from '../data/panamaZones';
@@ -12,9 +13,7 @@ export function LocationPicker({locationName,onConfirm,onCancel}:{
   const [point,setPoint]=useState<LatLng|null>(null);
   useEffect(()=>{
     const map=L.map(container.current!).setView([CENTRAL_HUB.lat,CENTRAL_HUB.lng],12);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',maxZoom:19
-    }).addTo(map);
+    streetMap(map);
     const icon=L.divIcon({className:'pin mapPin',html:'●',iconSize:[32,32]});
     const marker=L.marker(map.getCenter(),{icon,draggable:true});
     const update=()=>{

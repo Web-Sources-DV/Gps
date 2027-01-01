@@ -15,6 +15,7 @@ function useJobs(value:string){
   const [rows,set]=useState<Job[]>([]);
   const [error,fail]=useState(false);
   useEffect(()=>{
+    set([]);
     if(!value)return;
     return onSnapshot(query(collection(connection!.db,'jobs'),where('owner','==',value)),snap=>{
       fail(false);
@@ -46,7 +47,8 @@ export function Order({points,km,estimate}:{points:Stop[];km:number;estimate:boo
         await auth.authStateReady();
         if(!auth.currentUser)await signInAnonymously(auth);
         const number=await book({points,name:field('name'),phone:field('phone'),recipient:field('recipient'),payment:field('payment')},km,estimate);
-        mark(true);say(number+' · Carrera enviada al motorizado. Sigue el estado en Historial.');
+        requestAnimationFrame(()=>document.getElementById('seguimiento')?.scrollIntoView({block:'start'}));
+        mark(true);say(number+' · Carrera enviada al motorizado. Consulta Seguimiento arriba.');
       }catch(error){say(error instanceof Error && error.message==='NO_RIDERS'?'No hay motorizados habilitados. Inténtalo más tarde.':failure)}finally{set(false)}
     }}>
       <section className="space-y-2">
@@ -86,7 +88,7 @@ function Ticket({job}:{job:Job}){
   }
   return <article className={card}>
     <div className="flex flex-wrap justify-between gap-2"><b>{code(job.id)}</b><b className="text-teal-800">{labels[s]}</b></div>
-    {['driving','picked','processing','delivering'].includes(s)&&<LiveTrip id={job.id}/>}
+    {s!=='done'&&s!=='cancelled'&&<LiveTrip id={job.id} state={s}/>}
     {s==='pending'&&<p>Nadie aceptó a tiempo. La carrera queda pendiente de asignación manual.</p>}
     <p>{job.stops} puntos · {job.tenths/10} km · {formatUsd(calculateFare(job.tenths/10).totalUsd)} aprox.{job.estimate?' · Ruta por verificar':''}</p>
     <button className="underline" onClick={()=>toggle(!expand)}>{expand?'Ocultar detalles':'Ver detalles'}</button>
@@ -95,13 +97,22 @@ function Ticket({job}:{job:Job}){
     {error&&<p>{error}</p>}
   </article>
 }
-function History({uid}:{uid:string}){
-  const {rows,error}=useJobs(uid);
-  return <section className="space-y-3 mt-5"><h2 className="font-bold">Historial</h2>
-    {error&&<p>{failure}</p>}{rows.map(j=><Ticket key={j.id} job={j}/>)}</section>
-}
-export function Tracking(){
+export function Tracking({children}:{children:React.ReactNode}){
   const [uid,set]=useState('');
-  useEffect(()=>onAuthStateChanged(connection!.auth,u=>set(u?.uid||'')),[]);
-  return uid ? <History key={uid} uid={uid}/> : null;
+  useEffect(()=>{if(connection)return onAuthStateChanged(connection.auth,u=>set(u?.uid||''))},[]);
+  const {rows,error}=useJobs(uid);
+  const active=rows.filter(j=>j.state!=='cancelled'&&j.state!=='done');
+  const closed=rows.filter(j=>j.state==='cancelled'||j.state==='done');
+  return <>
+    {uid&&<section id="seguimiento" className="trackingPanel space-y-3 mb-5" aria-label="Seguimiento">
+      <h2>Seguimiento</h2>
+      {error?<p role="alert">{failure}</p>:active.length===0?<p>No tienes carreras activas.</p>:
+        active.map(j=><Ticket key={j.id} job={j}/>)}
+    </section>}
+    {children}
+    {uid&&<section className="space-y-3 mt-5"><h2 className="font-bold">Historial</h2>
+      {closed.length===0&&!error&&<p>Las carreras finalizadas aparecerán aquí.</p>}
+      {closed.map(j=><Ticket key={j.id} job={j}/>)}
+    </section>}
+  </>;
 }

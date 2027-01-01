@@ -1,3 +1,4 @@
+import {streetMap} from '../lib/streetMap';
 import {useEffect,useRef} from 'react';
 import L from 'leaflet';
 import type {LatLng,RouteResult} from '../lib/pricing';
@@ -10,9 +11,7 @@ export function DeliveryMap({points,route,move,rider}:{points:LatLng[];route:Rou
   useEffect(()=>{
     const m=L.map(container.current!,{scrollWheelZoom:false});
     map.current=m;
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',maxZoom:19
-    }).addTo(m);
+    streetMap(m);
     const observer=new ResizeObserver(()=>m.invalidateSize());
     observer.observe(container.current!);
     return ()=>{observer.disconnect();m.remove();map.current=null};

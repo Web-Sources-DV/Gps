@@ -117,6 +117,38 @@ service cloud.firestore {
         && !exists(/databases/$(db)/documents/jobs/$(id))
         && getAfter(/databases/$(db)/documents/jobs/$(id)).data.owner==uid();
     }
+    function moving(j) {
+      return j.state in ['driving','picked','processing','delivering'];
+    }
+    function locationPath(id) { return /databases/$(db)/documents/locations/$(id); }
+    function fresh(f) {
+      return f.measured >= request.time-duration.value(30,'s')
+        && f.measured <= request.time+duration.value(5,'s');
+    }
+    match /locations/{id} {
+      function trip() { return get(/databases/$(db)/documents/jobs/$(id)).data; }
+      function validFix(f) {
+        return f.keys().hasOnly(['lat','lng','accuracy','measured','updated'])
+          && f.lat is number && f.lat>=-90 && f.lat<=90
+          && f.lng is number && f.lng>=-180 && f.lng<=180
+          && f.accuracy is number && f.accuracy>0 && f.accuracy<=40
+          && f.updated==request.time && f.measured is timestamp && fresh(f);
+      }
+      allow get: if signed() && moving(trip()) && (trip().owner==uid() || assigned(trip()));
+      allow create,update: if signed() && assigned(trip()) && moving(trip())
+        && moving(getAfter(/databases/$(db)/documents/jobs/$(id)).data) && validFix(request.resource.data);
+      allow delete: if signed() && (assigned(trip()) || admin())
+        && getAfter(/databases/$(db)/documents/jobs/$(id)).data.state in ['done','cancelled'];
+    }
+    function arrived(id,index) {
+      let f=get(locationPath(id)).data;
+      let p=get(/databases/$(db)/documents/details/$(id)).data.points[index];
+      // Local projection for Panama, in meters. Keep in sync with Rider GPS.
+      let x=(p.lng-f.lng)*110000;
+      let y=(p.lat-f.lat)*111000;
+      return fresh(f) && f.updated>=request.time-duration.value(30,'s')
+        && x*x+y*y<=75*75;
+    }
     match /jobs/{id} {
       allow read: if visible(resource.data);
       function valid(d) {
@@ -142,12 +174,15 @@ service cloud.firestore {
       }
       function change(a,b) {
         return b.diff(a).affectedKeys().hasOnly(['driver','state','updated']) && b.updated==request.time
+          && (!(b.state in ['done','cancelled']) || !moving(a) || !existsAfter(locationPath(id)))
           && (b.state=='offered' || a.state!='offered' || !existsAfter(timer(id)))
           && ((a.state in ['pending','offered','assigned'] && b.state=='offered' && admin() && b.driver in ready(rotation()) && timed(id,b,[]) && active(b.driver) && a.driver!=b.driver)
             || (a.state=='offered' && b.state=='assigned' && assigned(a) && b.driver==a.driver
               && request.time<a.updated+duration.value(60,'s'))
             || (a.state=='offered' && b.state in ['pending','offered'] && expired(a,b))
-            || (b.driver==a.driver && (admin() || assigned(a)) && transition(a.state,b.state))
+            || (b.driver==a.driver && ((admin() && b.state!='driving') || assigned(a)) && transition(a.state,b.state)
+              && (b.state!='picked' || arrived(id,0))
+              && (b.state!='done' || arrived(id,a.stops-1)))
             || (b.driver==a.driver && b.state=='cancelled' && !(a.state in ['done','cancelled'])
               && (admin() || (a.owner==uid() && a.state in ['pending','offered']))));
       }

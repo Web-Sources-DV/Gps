@@ -56,6 +56,7 @@ function Client(){
   return <main className="team client">
     <TeamHeader title="Cotiza tu envío" client/>
     <div className="frame content">
+    <Tracking>
     <article className="quote">
       <InstallApp/>
       <h2 className="text-xl font-bold mb-5">¿Dónde recogemos y entregamos?</h2>
@@ -89,7 +90,7 @@ function Client(){
         {!enabled&&route&&<p>Pedidos temporalmente no disponibles.</p>}
       </>}
     </article>
-    {enabled&&<Tracking/>}
+    </Tracking>
     {location.hostname==="web-sources-dv.github.io"&&<p className="mt-5 text-sm text-center"><a className="underline" href="https://svs-envios-76006.web.app/">Consultar carreras del sitio anterior</a></p>}
     <footer className="text-center text-xs text-slate-500 mt-5">SVS · Panamá · +507 6316-4022</footer>
     </div>
