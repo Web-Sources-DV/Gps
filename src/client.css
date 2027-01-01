@@ -37,3 +37,16 @@
  .client .chooseMap {margin-left:-39px}
 }
 @media(prefers-reduced-motion:reduce){.client .routeLight{display:none}}
+.client .leaflet-tile-pane {filter:saturate(.46) contrast(.9) brightness(1.05)}
+.client .mapPin.pickup,.client .locations section:first-child .pin {background:#087765}
+.client .mapPin.destination,.client .locations section:last-child .pin {background:#b94310}
+.client .riderDot {border-radius:50%;background:#185bdd;border:4px solid white;box-shadow:0 0 0 7px #2563eb38,0 2px 8px #1236}
+.client .mapKey {display:flex;gap:8px 16px;flex-wrap:wrap;font-size:13px;font-weight:600;margin-top:12px}
+.client .mapKey span:before {content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:#087765}
+.client .mapKey span:nth-child(2):before {background:#b94310}
+.client .mapKey span:nth-child(3):before {background:#185bdd}
+.client .quote .fareSummary[role=status],.client .liveTrip {margin-top:16px;padding:16px;border-radius:16px;background:#eff8f6;color:#104b46}
+.client .liveTrip {font-size:14px}
+.client .liveTrip .mapPin {cursor:default}
+.client .liveTrip .leaflet-container {height:245px}
+.client .request .solid {background:#075e54}

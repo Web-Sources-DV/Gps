@@ -21,7 +21,7 @@ function CityLines(){
     <path id="cityRoute" className="trace" d="M119 136L168 109Q175 105 183 109L212 123Q221 128 230 116L249 88Q256 80 265 83L323 98Q338 102 347 94L390 53Q396 48 408 52L461 72" fill="none" stroke="#f5f6f8" strokeWidth="3" strokeLinecap="round" pathLength="1"/>
     {[ [119,136],[461,72] ].map(([cx,cy])=><circle key={cx} cx={cx} cy={cy} r="6" fill="#121317" stroke="white" strokeWidth="3"/>)}
     <circle className="routeLight" r="6" fill="white">
-      <animateMotion dur="2.4s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0 0 .58 1" keyPoints="0;1"><mpath href="#cityRoute"/></animateMotion>
+      <animateMotion dur="10s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.24;1" keySplines="0 0 .58 1;0 0 1 1" keyPoints="0;1;1"><mpath href="#cityRoute"/></animateMotion>
     </circle>
   </svg>
 }

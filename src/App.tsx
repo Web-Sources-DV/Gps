@@ -1,5 +1,6 @@
-import {enabled,staffPage,demo} from './dispatch';
-import {Order,Tracking,Team} from './components/Dispatch';
+import {InstallApp} from './components/InstallApp';
+import {enabled,demo} from './dispatch';
+import {Order,Tracking} from './components/Dispatch';
 import {useEffect,useMemo,useState} from 'react';
 import {PlusCircle, X} from 'lucide-react';
 import {TeamHeader} from './components/TeamHeader';
@@ -11,7 +12,7 @@ import {calculateFare,fetchRoute,formatUsd,haversineKm,type RouteResult} from '.
 export default function App(){
   return <>
     {demo&&<div className="bg-amber-100 text-center p-2">Demo local · Usa solo datos ficticios</div>}
-    {enabled&&staffPage?<Team/>:<Client/>}
+    <Client/>
   </>;
 }
 function Client(){
@@ -56,6 +57,8 @@ function Client(){
     <TeamHeader title="Cotiza tu envío" client/>
     <div className="frame content">
     <article className="quote">
+      <InstallApp/>
+      <h2 className="text-xl font-bold mb-5">¿Dónde recogemos y entregamos?</h2>
       <div className="locations">
         {field(0)}
         <button className="addStop" onClick={()=>{
@@ -70,12 +73,13 @@ function Client(){
       </div>
       {points.length>0&&<>
         <DeliveryMap points={points} route={route} move={(i,p)=>choose(stop?i:i*2,{...p,name:points[i].name.replace(/ · Pin ajustado$/, '')+' · Pin ajustado'})}/>
+        <p className="mapKey"><span>{back?'Retiro y regreso':'Retiro'}</span>{!back&&<span>Entrega</span>}</p>
         <p className="text-xs text-slate-600 mt-2">Arrastra los pines para ajustar cada ubicación.</p>
-        <div role="status" className="mt-5">
+        <div role="status" className="fareSummary">
           {duplicate?'Elige puntos consecutivos distintos.':!route?'Calculando el recorrido…':<>
             <div className="flex items-center justify-between gap-2">
-              <div><h2 className="font-semibold">Total aproximado</h2>
-              <p className="text-sm text-slate-600">{fare.distanceKm.toFixed(1)} km{estimated && ' · Distancia estimada'}</p></div>
+              <div><h2 className="font-semibold">Precio estimado</h2>
+              <p className="text-sm text-slate-600">{fare.distanceKm.toFixed(1)} km{route.durationMin!=null&&!estimated&&" · "+Math.max(1,Math.round(route.durationMin))+" min de ruta"}{estimated && ' · Distancia estimada'}</p></div>
               <strong key={fare.totalUsd} className="amount">{formatUsd(fare.totalUsd)}</strong>
             </div>
             {estimated&&<p className="text-sm text-amber-900 mt-3">No pudimos verificar la ruta. Confirma el importe con el motorizado.</p>}
@@ -86,6 +90,7 @@ function Client(){
       </>}
     </article>
     {enabled&&<Tracking/>}
+    {location.hostname==="web-sources-dv.github.io"&&<p className="mt-5 text-sm text-center"><a className="underline" href="https://svs-envios-76006.web.app/">Consultar carreras del sitio anterior</a></p>}
     <footer className="text-center text-xs text-slate-500 mt-5">SVS · Panamá · +507 6316-4022</footer>
     </div>
   </main>
